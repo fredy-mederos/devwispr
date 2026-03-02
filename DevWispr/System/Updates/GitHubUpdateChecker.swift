@@ -10,7 +10,7 @@ final class GitHubUpdateChecker: UpdateChecker {
     #if DEBUG
     private static let defaultThrottleInterval: TimeInterval = 60
     #else
-    private static let defaultThrottleInterval: TimeInterval = 43_200
+    private static let defaultThrottleInterval: TimeInterval = 3_600
     #endif
 
     private let owner: String
@@ -45,9 +45,10 @@ final class GitHubUpdateChecker: UpdateChecker {
         self.onChecked = onChecked
     }
 
-    func checkForUpdate() async throws -> UpdateInfo? {
-        // Throttle: skip if checked recently
-        if let lastCheck = lastCheckDateProvider(),
+    func checkForUpdate(userInitiated: Bool) async throws -> UpdateInfo? {
+        // Throttle only for background/automatic checks.
+        if !userInitiated,
+           let lastCheck = lastCheckDateProvider(),
            Date().timeIntervalSince(lastCheck) < throttleInterval {
             debugLog("Update check throttled — last check: \(lastCheck)")
             return nil

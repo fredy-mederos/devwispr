@@ -72,8 +72,20 @@ struct AppStateUpdateTests {
         await appState.checkForUpdates()
 
         #expect(mock.checkCallCount == 1)
+        #expect(mock.lastUserInitiatedValue == false)
         #expect(appState.availableUpdate?.latestVersion == "2.0")
         #expect(appState.availableUpdate?.releaseNotes == "New features")
+    }
+
+    @Test("manual check forwards user initiated flag to update checker")
+    @MainActor
+    func manualCheckForwardsUserInitiatedFlag() async {
+        let (appState, mock) = makeSUT()
+
+        await appState.checkForUpdates(userInitiated: true)
+
+        #expect(mock.checkCallCount == 1)
+        #expect(mock.lastUserInitiatedValue == true)
     }
 
     @Test("checkForUpdates leaves availableUpdate nil when no update")

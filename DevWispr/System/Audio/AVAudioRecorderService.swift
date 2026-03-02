@@ -15,6 +15,8 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
     private var outputFile: AVAudioFile?
     private var recordingURL: URL?
     private var isRecordingActive: Bool = false
+    private var recordingWriteError: Error?
+    private var maxObservedRMSDuringRecording: Double = 0
     private(set) var isEngineRunning: Bool = false
     private var preRollBuffers: [AVAudioPCMBuffer] = []
     private var preRollFrameCount: AVAudioFrameCount = 0
@@ -61,6 +63,10 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
 
     private(set) var isRecording: Bool = false
     private var recordingStartTime: Date?
+    // Keep conservative silence detection, but low enough to avoid rejecting
+    // quiet/AGC-compressed Bluetooth microphones.
+    private let minimumDetectedRMSForValidInput: Double = 0.00005
+    private var consecutiveNoAudioDetections: Int = 0
 
     func currentInputDiagnostics() -> AudioInputDiagnostics {
         let format = engine.inputNode.outputFormat(forBus: 0)
@@ -113,23 +119,35 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
     private func startEngineInternal() throws {
         let input = engine.inputNode
 
+        let preInputFormat = input.inputFormat(forBus: 0)
+        let preOutputFormat = input.outputFormat(forBus: 0)
+        debugLog(
+            "Preparing engine start (gen \(engineGeneration)) — inputFormat: \(preInputFormat.sampleRate) Hz/\(preInputFormat.channelCount) ch, outputFormat: \(preOutputFormat.sampleRate) Hz/\(preOutputFormat.channelCount) ch"
+        )
+        debugLog("Engine start strategy: post-start tap attach (route-safe)")
+
         // Always remove any existing tap first. If a previous startEngineInternal()
         // call failed after installTap but before/during engine.start(), or if a
         // retry fires without a preceding removeTap, calling installTap again
         // crashes with "nullptr == Tap()".
         input.removeTap(onBus: 0)
 
-        // Pass nil for the format so AVAudioEngine uses the hardware's native
-        // format directly. Specifying a format explicitly causes a mismatch
-        // error after route changes (e.g. AirPods connecting/negotiating a new
-        // sample rate like 24000 Hz).
-        input.installTap(onBus: 0, bufferSize: 1024, format: nil) { [weak self] buffer, _ in
+        engine.prepare()
+        try engine.start()
+
+        // Install the tap only after start(). During rapid Bluetooth route
+        // churn, pre-start taps can bind to a stale graph format and trigger
+        // -10868 when HW input diverges.
+        // Use the hardware input format explicitly (not output format / nil),
+        // otherwise AVFAudio may pick a 48 kHz graph format while the physical
+        // input is 16/24 kHz and raise an Objective-C exception.
+        let tapFormat = input.inputFormat(forBus: 0)
+        debugLog("Installing tap with input format: \(tapFormat.sampleRate) Hz/\(tapFormat.channelCount) ch")
+        input.installTap(onBus: 0, bufferSize: 1024, format: tapFormat) { [weak self] buffer, _ in
             guard let self else { return }
             self.handleTap(buffer: buffer)
         }
 
-        engine.prepare()
-        try engine.start()
         isEngineRunning = true
         let fmt = engine.inputNode.outputFormat(forBus: 0)
         infoLog("Audio engine started (gen \(engineGeneration)) — format: \(fmt.sampleRate) Hz, \(fmt.channelCount) ch, isRunning=\(engine.isRunning)")
@@ -383,6 +401,8 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
         recordingURL = recordingFile.url
         lock.lock()
         isRecording = true
+        recordingWriteError = nil
+        maxObservedRMSDuringRecording = 0
         lock.unlock()
         recordingStartTime = Date()
 
@@ -393,26 +413,24 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
         let tempDir = FileManager.default.temporaryDirectory
         let channels = max(1, min(Int(inputFormat.channelCount), 2))
         let inputSampleRate = inputFormat.sampleRate > 0 ? inputFormat.sampleRate : 44_100
-        let preferredSampleRates = [inputSampleRate, 44_100.0, 48_000.0]
 
         var lastError: Error?
-        for sampleRate in preferredSampleRates {
-            let url = tempDir.appendingPathComponent(UUID().uuidString).appendingPathExtension("m4a")
-            let settings: [String: Any] = [
-                AVFormatIDKey: kAudioFormatMPEG4AAC,
-                AVSampleRateKey: sampleRate,
-                AVNumberOfChannelsKey: channels,
-                AVEncoderBitRateKey: 64_000,
-                AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
-            ]
-            do {
-                let file = try AVAudioFile(forWriting: url, settings: settings)
-                debugLog("Recording file configured as AAC (\(Int(sampleRate)) Hz, \(channels) ch)")
-                return (file, url)
-            } catch {
-                lastError = error
-                debugLog("AAC recording file setup failed (\(Int(sampleRate)) Hz, \(channels) ch): \(error)")
-            }
+        let url = tempDir.appendingPathComponent(UUID().uuidString).appendingPathExtension("m4a")
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatMPEG4AAC,
+            AVSampleRateKey: inputSampleRate,
+            AVNumberOfChannelsKey: channels,
+            AVEncoderBitRateKey: 64_000,
+            AVEncoderAudioQualityKey: AVAudioQuality.medium.rawValue,
+        ]
+        do {
+            let file = try AVAudioFile(forWriting: url, settings: settings)
+            debugLog("Recording file configured as AAC (\(Int(inputSampleRate)) Hz, \(channels) ch)")
+            return (file, url)
+        } catch {
+            lastError = error
+            debugLog("AAC recording file setup failed (\(Int(inputSampleRate)) Hz, \(channels) ch): \(error)")
+            debugLog("Falling back to native PCM capture to avoid BT sample-rate distortion")
         }
 
         // Last-resort fallback: capture in the native device PCM format, then
@@ -434,9 +452,15 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
 
         let duration = recordingStartTime.map { Date().timeIntervalSince($0) } ?? 0
         debugLog("Recording duration: \(String(format: "%.2f", duration))s")
+        let capturedMaxRMS: Double
+        let writeError: Error?
         lock.lock()
         isRecording = false
         isRecordingActive = false
+        capturedMaxRMS = maxObservedRMSDuringRecording
+        maxObservedRMSDuringRecording = 0
+        writeError = recordingWriteError
+        recordingWriteError = nil
         lock.unlock()
         recordingStartTime = nil
 
@@ -449,6 +473,25 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
             throw AudioRecorderError.noRecordingURL
         }
 
+        if let writeError {
+            outputFile = nil
+            recordingURL = nil
+            throw AudioRecorderError.writeFailed(writeError.localizedDescription)
+        }
+
+        if capturedMaxRMS < minimumDetectedRMSForValidInput {
+            debugLog("No meaningful input detected during recording (maxRMS=\(String(format: "%.5f", capturedMaxRMS)))")
+            consecutiveNoAudioDetections += 1
+            if consecutiveNoAudioDetections >= 1 {
+                debugLog("No-audio detection count=\(consecutiveNoAudioDetections). Recreating engine to recover from possible stale input route.")
+                recreateEngine()
+            }
+            outputFile = nil
+            recordingURL = nil
+            throw AudioRecorderError.noAudioDetected
+        }
+        consecutiveNoAudioDetections = 0
+
         outputFile = nil
         recordingURL = nil
         return url
@@ -456,6 +499,8 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
 
     private func handleTap(buffer: AVAudioPCMBuffer) {
         let copy = copyBuffer(buffer)
+        let rawRMS = normalizedRMS(buffer)
+        let level = min(max(rawRMS * 4, 0), 1)
 
         lock.lock()
         let wasNil = _lastTapTime == nil
@@ -473,8 +518,9 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
             do {
                 try outputFile?.write(from: copy)
             } catch {
-                // Recording write errors are surfaced on stop.
+                if recordingWriteError == nil { recordingWriteError = error }
             }
+            maxObservedRMSDuringRecording = max(maxObservedRMSDuringRecording, rawRMS)
         }
         lock.unlock()
 
@@ -482,7 +528,6 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
             infoLog("First tap buffer received — engine is delivering audio (\(buffer.format.sampleRate) Hz, \(buffer.format.channelCount) ch)")
         }
 
-        let level = rmsLevel(buffer)
         _audioLevelSubject.send(level)
     }
 
@@ -507,7 +552,7 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
             do {
                 try file?.write(from: buffer)
             } catch {
-                // Recording write errors are surfaced on stop.
+                if recordingWriteError == nil { recordingWriteError = error }
             }
         }
         lock.unlock()
@@ -524,27 +569,120 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
     private func copyBuffer(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer {
         let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameCapacity) ?? buffer
         copy.frameLength = buffer.frameLength
+        let channels = Int(buffer.format.channelCount)
+        let frames = Int(buffer.frameLength)
+
         if let src = buffer.floatChannelData, let dst = copy.floatChannelData {
-            let channels = Int(buffer.format.channelCount)
-            let frames = Int(buffer.frameLength)
             for channel in 0..<channels {
-                dst[channel].assign(from: src[channel], count: frames)
+                dst[channel].update(from: src[channel], count: frames)
             }
+            return copy
+        }
+
+        if let src = buffer.int16ChannelData, let dst = copy.int16ChannelData {
+            for channel in 0..<channels {
+                dst[channel].update(from: src[channel], count: frames)
+            }
+            return copy
+        }
+
+        if let src = buffer.int32ChannelData, let dst = copy.int32ChannelData {
+            for channel in 0..<channels {
+                dst[channel].update(from: src[channel], count: frames)
+            }
+            return copy
+        }
+
+        // Fallback for interleaved or uncommon linear PCM layouts where
+        // channel helpers are nil: copy raw bytes from each AudioBuffer.
+        let srcList = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: buffer.audioBufferList))
+        let dstList = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: copy.audioBufferList))
+        let count = min(srcList.count, dstList.count)
+        for idx in 0..<count {
+            guard
+                let srcData = srcList[idx].mData,
+                let dstData = dstList[idx].mData
+            else {
+                continue
+            }
+            let bytes = min(Int(srcList[idx].mDataByteSize), Int(dstList[idx].mDataByteSize))
+            memcpy(dstData, srcData, bytes)
         }
         return copy
     }
 
-    private func rmsLevel(_ buffer: AVAudioPCMBuffer) -> Double {
-        guard let data = buffer.floatChannelData else { return 0 }
-        let channel = data[0]
+    private func normalizedRMS(_ buffer: AVAudioPCMBuffer) -> Double {
         let frames = Int(buffer.frameLength)
         guard frames > 0 else { return 0 }
-        var sum: Float = 0
-        for i in 0..<frames {
-            let v = channel[i]
-            sum += v * v
+
+        let format = buffer.format
+        let channels = max(1, Int(format.channelCount))
+
+        if let data = buffer.floatChannelData {
+            var sum: Double = 0
+            let sampleCount = frames * channels
+            if format.isInterleaved {
+                let channel = data[0]
+                for i in 0..<sampleCount {
+                    let value = Double(channel[i])
+                    sum += value * value
+                }
+                return sqrt(sum / Double(sampleCount))
+            }
+            for channelIndex in 0..<channels {
+                let channel = data[channelIndex]
+                for i in 0..<frames {
+                    let value = Double(channel[i])
+                    sum += value * value
+                }
+            }
+            return sqrt(sum / Double(sampleCount))
         }
-        let rms = sqrt(sum / Float(frames))
-        return Double(min(max(rms * 4, 0), 1))
+
+        if let data = buffer.int16ChannelData {
+            var sum: Double = 0
+            let sampleCount = frames * channels
+            let scale = Double(Int16.max)
+            if format.isInterleaved {
+                let channel = data[0]
+                for i in 0..<sampleCount {
+                    let value = Double(channel[i]) / scale
+                    sum += value * value
+                }
+                return sqrt(sum / Double(sampleCount))
+            }
+            for channelIndex in 0..<channels {
+                let channel = data[channelIndex]
+                for i in 0..<frames {
+                    let value = Double(channel[i]) / scale
+                    sum += value * value
+                }
+            }
+            return sqrt(sum / Double(sampleCount))
+        }
+
+        if let data = buffer.int32ChannelData {
+            var sum: Double = 0
+            let sampleCount = frames * channels
+            let scale = Double(Int32.max)
+            if format.isInterleaved {
+                let channel = data[0]
+                for i in 0..<sampleCount {
+                    let value = Double(channel[i]) / scale
+                    sum += value * value
+                }
+                return sqrt(sum / Double(sampleCount))
+            }
+            for channelIndex in 0..<channels {
+                let channel = data[channelIndex]
+                for i in 0..<frames {
+                    let value = Double(channel[i]) / scale
+                    sum += value * value
+                }
+            }
+            return sqrt(sum / Double(sampleCount))
+        }
+
+        return 0
     }
 }

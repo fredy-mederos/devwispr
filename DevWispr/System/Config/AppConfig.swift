@@ -26,6 +26,20 @@ enum AppConfig {
     static let whisperMaxUploadBytes: Int = 25 * 1024 * 1024
     /// Target slightly under the max to leave multipart/header headroom.
     static let whisperTargetUploadBytes: Int = 24 * 1024 * 1024
+    /// Normalize input audio by transcoding before upload. This avoids
+    /// malformed/timing-weird source files from unstable Bluetooth routes.
+    static let whisperNormalizeAudioBeforeUpload: Bool = true
     /// Separator used when merging multiple chunk transcriptions.
     static let transcriptionChunkJoinSeparator: String = "\n\n"
+
+#if DEBUG
+    /// Debug-only: keep a local copy of captured recordings for manual audio
+    /// inspection when diagnosing Bluetooth/input issues.
+    static let preserveRecordedAudioDebugCopies: Bool = true
+    /// Maximum number of debug recordings to keep.
+    static let debugRecordingArchiveLimit: Int = 80
+#else
+    static let preserveRecordedAudioDebugCopies: Bool = false
+    static let debugRecordingArchiveLimit: Int = 0
+#endif
 }

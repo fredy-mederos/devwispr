@@ -264,7 +264,7 @@ final class AppState: ObservableObject {
         }
         updateCheckStatus = .checking
         do {
-            let result = try await updateChecker.checkForUpdate()
+            let result = try await updateChecker.checkForUpdate(userInitiated: userInitiated)
             if let result {
                 let isNewDiscovery = availableUpdate?.latestVersion != result.latestVersion
                 availableUpdate = result

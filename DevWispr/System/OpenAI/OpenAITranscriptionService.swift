@@ -82,6 +82,7 @@ final class OpenAITranscriptionService: TranscriptionService {
     private let maxUploadBytes: Int
     private let targetUploadBytes: Int
     private let minimumChunkDurationSeconds: TimeInterval
+    private let normalizeBeforeUpload: Bool
     private let audioTranscoder: any AudioTranscoding
 
     init(
@@ -91,6 +92,7 @@ final class OpenAITranscriptionService: TranscriptionService {
         maxUploadBytes: Int = AppConfig.whisperMaxUploadBytes,
         targetUploadBytes: Int = AppConfig.whisperTargetUploadBytes,
         minimumChunkDurationSeconds: TimeInterval = 10,
+        normalizeBeforeUpload: Bool = AppConfig.whisperNormalizeAudioBeforeUpload,
         audioTranscoder: any AudioTranscoding = DefaultAudioTranscoder()
     ) {
         self.client = client
@@ -99,6 +101,7 @@ final class OpenAITranscriptionService: TranscriptionService {
         self.maxUploadBytes = maxUploadBytes
         self.targetUploadBytes = targetUploadBytes
         self.minimumChunkDurationSeconds = minimumChunkDurationSeconds
+        self.normalizeBeforeUpload = normalizeBeforeUpload
         self.audioTranscoder = audioTranscoder
     }
 
@@ -128,7 +131,7 @@ final class OpenAITranscriptionService: TranscriptionService {
     }
 
     private func prepareUploads(audioFileURL: URL) async throws -> [PreparedUpload] {
-        if audioFileURL.pathExtension.lowercased() == "m4a" {
+        if !normalizeBeforeUpload, audioFileURL.pathExtension.lowercased() == "m4a" {
             let sourceSize = try fileSizeBytes(of: audioFileURL)
             debugLog("Source m4a size: \(sourceSize) bytes (\(sourceSize / 1024) KB)")
             if sourceSize <= targetUploadBytes {
@@ -136,6 +139,9 @@ final class OpenAITranscriptionService: TranscriptionService {
             }
         }
 
+        if normalizeBeforeUpload {
+            debugLog("Audio normalization before upload is enabled")
+        }
         let fullCompressedURL = try await transcodeToM4A(sourceURL: audioFileURL, timeRange: nil)
         let fullCompressedSize = try fileSizeBytes(of: fullCompressedURL)
         debugLog("Compressed audio size: \(fullCompressedSize) bytes (\(fullCompressedSize / 1024) KB)")

@@ -4,6 +4,7 @@
 //
 
 import AppKit
+import AVFoundation
 import Foundation
 
 @MainActor
@@ -21,6 +22,13 @@ final class RecordingCoordinator {
     private enum RecordingMode { case hold, toggle }
     private var recordingMode: RecordingMode?
     private var recordingStartTime: Date?
+    private static let debugArchiveTimestampFormatter: DateFormatter = {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone.current
+        formatter.dateFormat = "yyyyMMdd-HHmmss-SSS"
+        return formatter
+    }()
 
     private enum PipelineFailure: Error {
         case transcription(Error)
@@ -105,7 +113,7 @@ final class RecordingCoordinator {
         guard await appState.ensurePermissions() else { return }
 
         do {
-            try audioRecorder.startRecording()
+            try await startRecordingWithRecoveryRetries()
             recordingMode = mode
             recordingStartTime = Date()
             appState.status = .recording
@@ -164,6 +172,7 @@ final class RecordingCoordinator {
             appState.status = .transcribing
             let fileSize = (try? FileManager.default.attributesOfItem(atPath: audioURL.path)[.size] as? Int) ?? 0
             debugLog("Stopped recording. Audio URL: \(audioURL.lastPathComponent), size: \(fileSize) bytes (\(fileSize / 1024) KB)")
+            archiveDebugRecordingIfEnabled(sourceURL: audioURL, mode: capturedMode)
 
             processingTask = Task { [weak self] in
                 guard let self, let appState = self.appState else { return false }
@@ -212,7 +221,11 @@ final class RecordingCoordinator {
         } catch {
             recordingMode = nil
             appState.status = .error
-            appState.lastError = String(localized: "Failed to stop recording: \(error.localizedDescription)")
+            if let audioError = error as? AudioRecorderError {
+                appState.lastError = audioError.localizedDescription
+            } else {
+                appState.lastError = String(localized: "Failed to stop recording: \(error.localizedDescription)")
+            }
             debugLog("Failed to stop recording: \(error)")
         }
     }
@@ -417,9 +430,51 @@ final class RecordingCoordinator {
     private func userFacingStartRecordingErrorMessage(from error: Error) -> String {
         let nsError = error as NSError
         if nsError.domain == "com.apple.coreaudio.avaudio", nsError.code == -10868 {
-            return String(localized: "Error initializing recording. Please restart DevWispr and try again.")
+            return String(localized: "Audio device is reconfiguring after a microphone change. Wait a moment and try again.")
         }
         return String(localized: "Failed to start recording: \(error.localizedDescription)")
+    }
+
+    private func startRecordingWithRecoveryRetries() async throws {
+        let maxAttempts = 6
+        var lastError: Error?
+
+        for attempt in 1...maxAttempts {
+            do {
+                try audioRecorder.startRecording()
+                return
+            } catch {
+                lastError = error
+                guard isRecoverableStartRecordingError(error), attempt < maxAttempts else {
+                    throw error
+                }
+
+                // Route transitions (especially Bluetooth <-> AirPods) can leave
+                // CoreAudio in a transient reconfiguration state for a short time.
+                // Force-stop the current graph before retrying so we don't keep
+                // reusing a stale engine instance.
+                audioRecorder.stopEngine()
+
+                let retryDelayNs = UInt64(Double(attempt) * 400_000_000)
+                debugLog("Recoverable startRecording failure (\(error)) on attempt \(attempt)/\(maxAttempts). Retrying in \(Double(retryDelayNs) / 1_000_000_000)s")
+                try? await Task.sleep(nanoseconds: retryDelayNs)
+            }
+        }
+
+        throw lastError ?? AudioRecorderError.engineNotReady
+    }
+
+    private func isRecoverableStartRecordingError(_ error: Error) -> Bool {
+        if let audioError = error as? AudioRecorderError {
+            switch audioError {
+            case .engineNotReady:
+                return true
+            default:
+                break
+            }
+        }
+        let nsError = error as NSError
+        return nsError.domain == "com.apple.coreaudio.avaudio" && nsError.code == -10868
     }
 
     private func logPipelineFailureIfNeeded(_ error: Error) {
@@ -449,5 +504,105 @@ final class RecordingCoordinator {
                 inputChannelCount: diagnostics.channelCount
             )
         )
+    }
+
+    private func archiveDebugRecordingIfEnabled(sourceURL: URL, mode: String) {
+        guard AppConfig.preserveRecordedAudioDebugCopies else { return }
+
+        do {
+            let fileManager = FileManager.default
+            let archiveDir = try debugRecordingArchiveDirectory(fileManager: fileManager)
+            try fileManager.createDirectory(at: archiveDir, withIntermediateDirectories: true)
+
+            let timestamp = Self.debugArchiveTimestampFormatter.string(from: Date())
+            let sourceExtension = sourceURL.pathExtension.lowercased()
+            let baseName = "\(timestamp)-\(mode)-\(sourceURL.deletingPathExtension().lastPathComponent)"
+
+            if sourceExtension == "caf" {
+                let archivedM4AURL = archiveDir.appendingPathComponent(baseName).appendingPathExtension("m4a")
+                if archiveConvertedDebugRecordingAsM4A(sourceURL: sourceURL, destinationURL: archivedM4AURL) {
+                    debugLog("Debug audio archived (converted): \(archivedM4AURL.path)")
+                    pruneDebugRecordingArchiveIfNeeded(fileManager: fileManager, archiveDir: archiveDir)
+                    return
+                }
+                debugLog("Debug archive conversion failed for CAF source, falling back to raw CAF copy")
+            }
+
+            let extensionOrDefault = sourceURL.pathExtension.isEmpty ? "m4a" : sourceURL.pathExtension
+            let archivedURL = archiveDir
+                .appendingPathComponent(baseName)
+                .appendingPathExtension(extensionOrDefault)
+
+            try? fileManager.removeItem(at: archivedURL)
+            try fileManager.copyItem(at: sourceURL, to: archivedURL)
+            debugLog("Debug audio archived: \(archivedURL.path)")
+            pruneDebugRecordingArchiveIfNeeded(fileManager: fileManager, archiveDir: archiveDir)
+        } catch {
+            debugLog("Failed to archive debug audio copy: \(error)")
+        }
+    }
+
+    private func archiveConvertedDebugRecordingAsM4A(sourceURL: URL, destinationURL: URL) -> Bool {
+        let asset = AVURLAsset(url: sourceURL)
+        guard let exporter = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A) else {
+            return false
+        }
+
+        try? FileManager.default.removeItem(at: destinationURL)
+        exporter.outputURL = destinationURL
+        exporter.outputFileType = .m4a
+        exporter.shouldOptimizeForNetworkUse = true
+
+        let semaphore = DispatchSemaphore(value: 0)
+        exporter.exportAsynchronously {
+            semaphore.signal()
+        }
+        _ = semaphore.wait(timeout: .now() + 30)
+
+        if exporter.status == .completed {
+            return true
+        }
+
+        if let error = exporter.error {
+            debugLog("Debug archive conversion error: \(error.localizedDescription)")
+        }
+        return false
+    }
+
+    private func debugRecordingArchiveDirectory(fileManager: FileManager) throws -> URL {
+        let appSupport = fileManager.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        return appSupport
+            .appendingPathComponent("DevWispr", isDirectory: true)
+            .appendingPathComponent("DebugRecordings", isDirectory: true)
+    }
+
+    private func pruneDebugRecordingArchiveIfNeeded(fileManager: FileManager, archiveDir: URL) {
+        let limit = AppConfig.debugRecordingArchiveLimit
+        guard limit > 0 else { return }
+
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .creationDateKey]
+        guard
+            let items = try? fileManager.contentsOfDirectory(
+                at: archiveDir,
+                includingPropertiesForKeys: Array(keys),
+                options: [.skipsHiddenFiles]
+            ),
+            items.count > limit
+        else {
+            return
+        }
+
+        let sortedByNewest = items.sorted { lhs, rhs in
+            let lhsValues = try? lhs.resourceValues(forKeys: keys)
+            let rhsValues = try? rhs.resourceValues(forKeys: keys)
+            let lhsDate = lhsValues?.contentModificationDate ?? lhsValues?.creationDate ?? .distantPast
+            let rhsDate = rhsValues?.contentModificationDate ?? rhsValues?.creationDate ?? .distantPast
+            return lhsDate > rhsDate
+        }
+
+        for oldFile in sortedByNewest.dropFirst(limit) {
+            try? fileManager.removeItem(at: oldFile)
+        }
     }
 }

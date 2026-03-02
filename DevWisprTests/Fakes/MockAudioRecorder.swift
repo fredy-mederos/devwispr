@@ -9,6 +9,7 @@ import Foundation
 
 final class MockAudioRecorder: AudioRecorder {
     var shouldThrow: Error?
+    var startRecordingErrorSequence: [Error] = []
     var isRecording: Bool = false
     var isEngineRunning: Bool = false
     var startEngineCallCount = 0
@@ -41,6 +42,10 @@ final class MockAudioRecorder: AudioRecorder {
 
     func startRecording() throws {
         startRecordingCallCount += 1
+        if !startRecordingErrorSequence.isEmpty {
+            let next = startRecordingErrorSequence.removeFirst()
+            throw next
+        }
         if let error = shouldThrow { throw error }
         isRecording = true
     }

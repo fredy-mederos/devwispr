@@ -127,7 +127,7 @@ protocol AudioPlaybackService {
 }
 
 protocol UpdateChecker {
-    func checkForUpdate() async throws -> UpdateInfo?
+    func checkForUpdate(userInitiated: Bool) async throws -> UpdateInfo?
 }
 
 protocol AnalyticsService {

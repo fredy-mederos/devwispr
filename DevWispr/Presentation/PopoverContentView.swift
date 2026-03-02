@@ -99,7 +99,11 @@ struct PopoverContentView: View {
             }
 
             Button {
-                Task { await appState.toggleRecording() }
+                if appState.status == .recording {
+                    appState.stopRecordingAndProcess()
+                } else {
+                    Task { await appState.toggleRecording() }
+                }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: appState.status == .recording ? "stop.circle.fill" : "mic.circle.fill")

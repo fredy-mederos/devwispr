@@ -99,6 +99,34 @@ struct RecordingCoordinatorTests {
         #expect(appState.lastError != nil)
     }
 
+    @Test("startRecording retries recoverable engine-not-ready errors and can succeed")
+    @MainActor
+    func startRecordingRetriesRecoverableErrorThenSucceeds() async {
+        let recorder = MockAudioRecorder()
+        recorder.startRecordingErrorSequence = [AudioRecorderError.engineNotReady]
+        let (coordinator, appState, _) = makeSUT(audioRecorder: recorder)
+
+        await coordinator.startRecording()
+
+        #expect(recorder.startRecordingCallCount == 2)
+        #expect(appState.status == .recording)
+        #expect(appState.lastError == nil)
+    }
+
+    @Test("startRecording does not retry non-recoverable errors")
+    @MainActor
+    func startRecordingDoesNotRetryNonRecoverableError() async {
+        let recorder = MockAudioRecorder()
+        recorder.startRecordingErrorSequence = [AudioRecorderError.notRecording]
+        let (coordinator, appState, _) = makeSUT(audioRecorder: recorder)
+
+        await coordinator.startRecording()
+
+        #expect(recorder.startRecordingCallCount == 1)
+        #expect(appState.status == .error)
+        #expect(appState.lastError != nil)
+    }
+
     @Test("startRecording shows restart guidance for CoreAudio format error -10868")
     @MainActor
     func startRecordingCoreAudio10868ShowsFriendlyMessage() async {
@@ -113,7 +141,7 @@ struct RecordingCoordinatorTests {
         await coordinator.startRecording()
 
         #expect(appState.status == .error)
-        #expect(appState.lastError == "Error initializing recording. Please restart DevWispr and try again.")
+        #expect(appState.lastError == "Audio device is reconfiguring after a microphone change. Wait a moment and try again.")
     }
 
     @Test("startRecording logs audio diagnostics for CoreAudio format error -10868")

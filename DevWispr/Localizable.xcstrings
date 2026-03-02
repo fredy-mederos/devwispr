@@ -89,6 +89,9 @@
         }
       }
     },
+    "Audio device is reconfiguring after a microphone change. Wait a moment and try again." : {
+
+    },
     "Audio preprocessing failed: %@" : {
 
     },
@@ -283,6 +286,7 @@
       }
     },
     "Error initializing recording. Please restart DevWispr and try again." : {
+      "extractionState" : "stale",
       "localizations" : {
         "es" : {
           "stringUnit" : {
@@ -500,6 +504,9 @@
         }
       }
     },
+    "No microphone input detected. Try reconnecting the Bluetooth device or selecting a different microphone." : {
+
+    },
     "No recording URL" : {
       "localizations" : {
         "es" : {
@@ -676,6 +683,9 @@
           }
         }
       }
+    },
+    "Recording failed while writing audio data: %@" : {
+
     },
     "Recording is too large to transcribe. Please record a shorter clip." : {
 

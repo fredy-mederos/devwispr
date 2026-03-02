@@ -170,15 +170,6 @@ final class DefaultHotkeyManager: HotkeyManager {
             holdWorkItem = nil
             lastHoldModifierDownAt = nil
             if isHoldActive {
-                // Only deactivate if the suppress window is not active.
-                // A toggle shortcut sets suppressHoldUntil to prevent the
-                // hold modifier key-release from prematurely stopping a toggle recording.
-                let suppressActive = (suppressHoldUntil ?? .distantPast) > now
-                if suppressActive {
-                    debugLog("Hold-to-talk release suppressed (toggle recently fired)")
-                    isHoldActive = false
-                    return
-                }
                 isHoldActive = false
                 debugLog("Hold-to-talk deactivated")
                 handler(false)

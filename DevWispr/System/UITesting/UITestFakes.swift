@@ -106,6 +106,6 @@ final class UITestAudioPlaybackService: AudioPlaybackService {
 }
 
 final class UITestUpdateChecker: UpdateChecker {
-    func checkForUpdate() async throws -> UpdateInfo? { nil }
+    func checkForUpdate(userInitiated: Bool) async throws -> UpdateInfo? { nil }
 }
 #endif
