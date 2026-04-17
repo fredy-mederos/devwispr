@@ -563,6 +563,7 @@ struct PopoverContentView: View {
                 Spacer()
 
                 Button {
+                    AppLifecycleMonitor.shared.record(.quitRequested(source: "popover_footer"))
                     NSApp.terminate(nil)
                 } label: {
                     HStack(spacing: 4) {

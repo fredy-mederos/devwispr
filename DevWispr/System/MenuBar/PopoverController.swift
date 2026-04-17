@@ -15,6 +15,7 @@ final class PopoverController: NSObject, NSPopoverDelegate {
     private let statusItem: NSStatusItem
     private let popover = NSPopover()
     private let appState: AppState
+    private let lifecycleMonitor = AppLifecycleMonitor.shared
     private var cancellables = Set<AnyCancellable>()
     private var escapeMonitor: Any?
 
@@ -63,6 +64,7 @@ final class PopoverController: NSObject, NSPopoverDelegate {
         // Reset sheet state so it can never be left "open" inside a closed popover,
         // which would make the UI unresponsive when the popover is reopened.
         Task { @MainActor in
+            self.lifecycleMonitor.record(.popoverClosed)
             self.appState.showApiKeySetup = false
             self.removeEscapeMonitor()
         }
@@ -92,6 +94,7 @@ final class PopoverController: NSObject, NSPopoverDelegate {
             appState.reloadHistory()
             Task { await appState.checkForUpdates() }
             popover.show(relativeTo: sender.bounds, of: sender, preferredEdge: .minY)
+            lifecycleMonitor.record(.popoverPresented)
             // Force dark appearance on the popover window after it is shown.
             popover.contentViewController?.view.window?.appearance = NSAppearance(named: .darkAqua)
             NSApp.activate(ignoringOtherApps: true)
@@ -125,6 +128,7 @@ final class PopoverController: NSObject, NSPopoverDelegate {
     }
 
     @objc private func quitApp() {
+        lifecycleMonitor.record(.quitRequested(source: "status_item_context_menu"))
         NSApp.terminate(nil)
     }
 

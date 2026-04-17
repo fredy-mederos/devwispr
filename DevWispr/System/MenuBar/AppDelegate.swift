@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var cursorIndicatorController: CursorIndicatorController?
     private var container: AppContainer?
     private var appState: AppState?
+    private let lifecycleMonitor = AppLifecycleMonitor.shared
 
     #if DEBUG
     static let isUITesting = ProcessInfo.processInfo.arguments.contains("--ui-testing")
@@ -18,6 +19,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        lifecycleMonitor.applicationDidFinishLaunching()
+
         #if DEBUG
         if Self.isUITesting {
             launchForUITesting()
@@ -54,6 +57,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             forEventClass: AEEventClass(kInternetEventClass),
             andEventID: AEEventID(kAEGetURL)
         )
+    }
+
+    func applicationDidBecomeActive(_ notification: Notification) {
+        lifecycleMonitor.record(.didBecomeActive)
+    }
+
+    func applicationDidResignActive(_ notification: Notification) {
+        lifecycleMonitor.record(.didResignActive)
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        lifecycleMonitor.record(.willTerminate)
     }
 
     @objc private func handleURLEvent(_ event: NSAppleEventDescriptor, withReply reply: NSAppleEventDescriptor) {
