@@ -42,17 +42,20 @@ enum AppLifecycleEvent: Equatable {
 final class AppLifecycleMonitor {
     static let automaticTerminationReason =
         "DevWispr is a resident menu bar app and should remain running without open windows."
-    static let shared = AppLifecycleMonitor()
+    static let shared = AppLifecycleMonitor(crashReporter: FirebaseCrashReporter.shared)
 
     private let processInfo: AutomaticTerminationControlling
+    private let crashReporter: CrashReporting
     private let logger: Logger
     private let sink: (String) -> Void
 
     init(
         processInfo: AutomaticTerminationControlling = ProcessInfo.processInfo,
+        crashReporter: CrashReporting,
         sink: ((String) -> Void)? = nil
     ) {
         self.processInfo = processInfo
+        self.crashReporter = crashReporter
         self.logger = Logger(
             subsystem: Bundle.main.bundleIdentifier ?? "com.devwispr.app",
             category: "Lifecycle"
@@ -64,10 +67,15 @@ final class AppLifecycleMonitor {
 
     func applicationDidFinishLaunching() {
         processInfo.disableAutomaticTermination(Self.automaticTerminationReason)
-        sink("app_did_finish_launching automaticTerminationDisabled=true")
+        recordMessage("app_did_finish_launching automaticTerminationDisabled=true")
     }
 
     func record(_ event: AppLifecycleEvent) {
-        sink(event.message)
+        recordMessage(event.message)
+    }
+
+    private func recordMessage(_ message: String) {
+        crashReporter.log("Lifecycle: \(message)")
+        sink(message)
     }
 }

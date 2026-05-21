@@ -7,9 +7,10 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		CB3124D72F4F000000D4DE9E /* HotKey in Frameworks */ = {isa = PBXBuildFile; productRef = CB3124D62F4F000000D4DE9E /* HotKey */; };
-		CBBA457C2F502FDC00B35A08 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = CBBA457B2F502FDC00B35A08 /* README.md */; };
-		CBFBA00A2F70000000000003 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = CBFBA00A2F70000000000002 /* FirebaseAnalytics */; };
+			CB3124D72F4F000000D4DE9E /* HotKey in Frameworks */ = {isa = PBXBuildFile; productRef = CB3124D62F4F000000D4DE9E /* HotKey */; };
+			CBBA457C2F502FDC00B35A08 /* README.md in Resources */ = {isa = PBXBuildFile; fileRef = CBBA457B2F502FDC00B35A08 /* README.md */; };
+			CBFBA00A2F70000000000003 /* FirebaseAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = CBFBA00A2F70000000000002 /* FirebaseAnalytics */; };
+			CBFBA00C2F70000000000003 /* FirebaseCrashlytics in Frameworks */ = {isa = PBXBuildFile; productRef = CBFBA00B2F70000000000002 /* FirebaseCrashlytics */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -74,10 +75,11 @@
 		CB3124A62F4EE28600D4DE9E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
-			files = (
-				CB3124D72F4F000000D4DE9E /* HotKey in Frameworks */,
-				CBFBA00A2F70000000000003 /* FirebaseAnalytics in Frameworks */,
-			);
+				files = (
+					CB3124D72F4F000000D4DE9E /* HotKey in Frameworks */,
+					CBFBA00A2F70000000000003 /* FirebaseAnalytics in Frameworks */,
+					CBFBA00C2F70000000000003 /* FirebaseCrashlytics in Frameworks */,
+				);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 		CB3124B52F4EE28800D4DE9E /* Frameworks */ = {
@@ -95,6 +97,34 @@
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		CBFBA00D2F70000000000003 /* Crashlytics */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}",
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Resources/DWARF/${PRODUCT_NAME}",
+				"${DWARF_DSYM_FOLDER_PATH}/${DWARF_DSYM_FILE_NAME}/Contents/Info.plist",
+				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/GoogleService-Info.plist",
+				"$(TARGET_BUILD_DIR)/$(EXECUTABLE_PATH)",
+			);
+			name = Crashlytics;
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"${BUILD_DIR%/Build/*}/SourcePackages/checkouts/firebase-ios-sdk/Crashlytics/run\"\n";
+			showEnvVarsInLog = 0;
+		};
+/* End PBXShellScriptBuildPhase section */
 
 /* Begin PBXGroup section */
 		3030D2C80F43381841198F20 /* scripts */ = {
@@ -139,6 +169,7 @@
 				CB3124A52F4EE28600D4DE9E /* Sources */,
 				CB3124A62F4EE28600D4DE9E /* Frameworks */,
 				CB3124A72F4EE28600D4DE9E /* Resources */,
+				CBFBA00D2F70000000000003 /* Crashlytics */,
 			);
 			buildRules = (
 			);
@@ -148,10 +179,11 @@
 				CB3124AB2F4EE28600D4DE9E /* DevWispr */,
 			);
 			name = DevWispr;
-			packageProductDependencies = (
-				CB3124D62F4F000000D4DE9E /* HotKey */,
-				CBFBA00A2F70000000000002 /* FirebaseAnalytics */,
-			);
+				packageProductDependencies = (
+					CB3124D62F4F000000D4DE9E /* HotKey */,
+					CBFBA00A2F70000000000002 /* FirebaseAnalytics */,
+					CBFBA00B2F70000000000002 /* FirebaseCrashlytics */,
+				);
 			productName = DevWispr;
 			productReference = CB3124A92F4EE28600D4DE9E /* DevWispr.app */;
 			productType = "com.apple.product-type.application";
@@ -447,6 +479,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				EXCLUDED_ARCHS = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = DevWispr/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = DevWispr;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
@@ -460,16 +493,21 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.5.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.devwispr.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
-				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+					STRING_CATALOG_GENERATE_SYMBOLS = YES;
+					SWIFT_APPROACHABLE_CONCURRENCY = YES;
+					SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+					SWIFT_OBJC_BRIDGING_HEADER = DevWispr/DevWispr-Bridging-Header.h;
+					SWIFT_EMIT_LOC_STRINGS = YES;
+					SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+					SWIFT_VERSION = 5.0;
 			};
 			name = Debug;
 		};
@@ -491,6 +529,7 @@
 				ENABLE_USER_SELECTED_FILES = readonly;
 				EXCLUDED_ARCHS = x86_64;
 				GENERATE_INFOPLIST_FILE = YES;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				INFOPLIST_FILE = DevWispr/Info.plist;
 				INFOPLIST_KEY_CFBundleDisplayName = DevWispr;
 				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.developer-tools";
@@ -504,16 +543,21 @@
 				);
 				MACOSX_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.5.0;
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-ObjC",
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.devwispr.app;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				REGISTER_APP_GROUPS = YES;
-				STRING_CATALOG_GENERATE_SYMBOLS = YES;
-				SWIFT_APPROACHABLE_CONCURRENCY = YES;
-				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
-				SWIFT_EMIT_LOC_STRINGS = YES;
-				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
-				SWIFT_VERSION = 5.0;
+					STRING_CATALOG_GENERATE_SYMBOLS = YES;
+					SWIFT_APPROACHABLE_CONCURRENCY = YES;
+					SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
+					SWIFT_OBJC_BRIDGING_HEADER = DevWispr/DevWispr-Bridging-Header.h;
+					SWIFT_EMIT_LOC_STRINGS = YES;
+					SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
+					SWIFT_VERSION = 5.0;
 			};
 			name = Release;
 		};
@@ -663,11 +707,16 @@
 			package = CB3124D52F4F000000D4DE9E /* XCRemoteSwiftPackageReference "HotKey" */;
 			productName = HotKey;
 		};
-		CBFBA00A2F70000000000002 /* FirebaseAnalytics */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = CBFBA00A2F70000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
-			productName = FirebaseAnalytics;
-		};
+			CBFBA00A2F70000000000002 /* FirebaseAnalytics */ = {
+				isa = XCSwiftPackageProductDependency;
+				package = CBFBA00A2F70000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+				productName = FirebaseAnalytics;
+			};
+			CBFBA00B2F70000000000002 /* FirebaseCrashlytics */ = {
+				isa = XCSwiftPackageProductDependency;
+				package = CBFBA00A2F70000000000001 /* XCRemoteSwiftPackageReference "firebase-ios-sdk" */;
+				productName = FirebaseCrashlytics;
+			};
 /* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = CB3124A12F4EE28600D4DE9E /* Project object */;

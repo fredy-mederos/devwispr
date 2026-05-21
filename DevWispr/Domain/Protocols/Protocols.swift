@@ -135,3 +135,10 @@ protocol AnalyticsService {
     func logEvent(_ event: AnalyticsEvent)
     func setUserProperty(_ property: AnalyticsUserProperty, value: String?)
 }
+
+protocol CrashReporting {
+    func setCollectionEnabled(_ enabled: Bool)
+    func log(_ message: String)
+    func setCustomValue(_ value: Any?, forKey key: String)
+    func record(error: Error, userInfo: [String: Any])
+}

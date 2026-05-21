@@ -19,23 +19,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #endif
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        lifecycleMonitor.applicationDidFinishLaunching()
-
         #if DEBUG
         if Self.isUITesting {
+            lifecycleMonitor.applicationDidFinishLaunching()
             launchForUITesting()
             return
         }
         #endif
 
         FirebaseApp.configure()
+        FirebaseCrashReporter.shared.setCollectionEnabled(true)
+        lifecycleMonitor.applicationDidFinishLaunching()
 
-        let container = AppContainer()
+        let container = AppContainer(crashReporter: FirebaseCrashReporter.shared)
         let appState = AppState(container: container)
         self.container = container
         self.appState = appState
 
         let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
+        let appBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
+        FirebaseCrashReporter.shared.setCustomValue(appVersion, forKey: "app_version")
+        FirebaseCrashReporter.shared.setCustomValue(appBuild, forKey: "app_build")
         container.analyticsService.logEvent(.appLaunched(version: appVersion))
 
         popoverController = PopoverController(appState: appState)

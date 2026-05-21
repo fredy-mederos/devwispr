@@ -67,6 +67,12 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
     // quiet/AGC-compressed Bluetooth microphones.
     private let minimumDetectedRMSForValidInput: Double = 0.00005
     private var consecutiveNoAudioDetections: Int = 0
+    private let crashReporter: CrashReporting
+
+    init(crashReporter: CrashReporting = FirebaseCrashReporter.shared) {
+        self.crashReporter = crashReporter
+        super.init()
+    }
 
     func currentInputDiagnostics() -> AudioInputDiagnostics {
         let format = engine.inputNode.outputFormat(forBus: 0)
@@ -89,11 +95,13 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
             try startEngineInternal()
             registerEngineObserver()
         } catch {
-            guard isCoreAudioFormatError(error) else {
+            guard isRecoverableEngineStartError(error) else {
                 throw error
             }
 
-            debugLog("CoreAudio format/start error on engine start (\((error as NSError).code)) — attempting immediate engine recreation")
+            debugLog("Recoverable engine start error (\((error as NSError).domain):\((error as NSError).code)) — attempting immediate engine recreation")
+            crashReporter.log("AudioEngine: recoverable_start_error gen=\(engineGeneration) domain=\((error as NSError).domain) code=\((error as NSError).code)")
+            crashReporter.record(error: error, userInfo: engineCrashContext(reason: "start_engine_recoverable_error"))
             if tryRecoverEngineImmediatelyAfterStartFailure() {
                 return
             }
@@ -125,6 +133,11 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
             "Preparing engine start (gen \(engineGeneration)) — inputFormat: \(preInputFormat.sampleRate) Hz/\(preInputFormat.channelCount) ch, outputFormat: \(preOutputFormat.sampleRate) Hz/\(preOutputFormat.channelCount) ch"
         )
         debugLog("Engine start strategy: post-start tap attach (route-safe)")
+        updateCrashReporterState(
+            reason: "start_engine_internal",
+            inputFormat: preInputFormat,
+            outputFormat: preOutputFormat
+        )
 
         // Always remove any existing tap first. If a previous startEngineInternal()
         // call failed after installTap but before/during engine.start(), or if a
@@ -143,9 +156,27 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
         // input is 16/24 kHz and raise an Objective-C exception.
         let tapFormat = input.inputFormat(forBus: 0)
         debugLog("Installing tap with input format: \(tapFormat.sampleRate) Hz/\(tapFormat.channelCount) ch")
-        input.installTap(onBus: 0, bufferSize: 1024, format: tapFormat) { [weak self] buffer, _ in
-            guard let self else { return }
-            self.handleTap(buffer: buffer)
+        if let installError = ObjectiveCExceptionBridge.catchException({
+            input.installTap(onBus: 0, bufferSize: 1024, format: tapFormat) { [weak self] buffer, _ in
+                guard let self else { return }
+                self.handleTap(buffer: buffer)
+            }
+        }) {
+            crashReporter.log(
+                "AudioEngine: install_tap_exception gen=\(engineGeneration) input=\(tapFormat.sampleRate)Hz/\(tapFormat.channelCount)ch"
+            )
+            crashReporter.record(
+                error: installError,
+                userInfo: engineCrashContext(
+                    reason: "install_tap_exception",
+                    inputFormat: tapFormat,
+                    outputFormat: preOutputFormat
+                )
+            )
+            lastTapTime = nil
+            isEngineRunning = false
+            if engine.isRunning { engine.stop() }
+            throw installError
         }
 
         isEngineRunning = true
@@ -157,6 +188,15 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
     private func isCoreAudioFormatError(_ error: Error) -> Bool {
         let nsError = error as NSError
         return nsError.domain == "com.apple.coreaudio.avaudio" && nsError.code == -10868
+    }
+
+    private func isObjectiveCInstallTapError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == ObjectiveCExceptionBridge.errorDomain
+    }
+
+    private func isRecoverableEngineStartError(_ error: Error) -> Bool {
+        isCoreAudioFormatError(error) || isObjectiveCInstallTapError(error)
     }
 
     private func tryRecoverEngineImmediatelyAfterStartFailure() -> Bool {
@@ -185,6 +225,8 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
         // The engine has already stopped itself at this point.
         // Per Apple docs, do NOT deallocate the engine from this callback.
         debugLog("AVAudioEngineConfigurationChange received (gen \(engineGeneration)) — isRunning=\(engine.isRunning), lastTapTime=\(lastTapTime?.description ?? "nil")")
+        crashReporter.log("AudioEngine: configuration_change gen=\(engineGeneration) running=\(engine.isRunning)")
+        crashReporter.setCustomValue(engineGeneration, forKey: "audio_engine_generation")
         // Do NOT cancel the nap timer here. If a nap was scheduled (or already
         // fired), we want it to remain active so the mic is still released after
         // recovery. Cancelling it here would leave the engine running forever
@@ -200,25 +242,7 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
         let gen = engineGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in
             guard let self, self.engineGeneration == gen, !self.isEngineRunning else { return }
-            self.recoverEngine()
-        }
-    }
-
-    // Attempt a fast in-place restart first. If that fails, tear the instance
-    // down and create a fresh one. The continuous health-check timer will detect
-    // a zombie engine (started OK but tap goes silent) and trigger recreation.
-    private func recoverEngine() {
-        guard !isNapping else {
-            debugLog("Engine recovery skipped — engine is intentionally napping")
-            return
-        }
-        debugLog("Attempting in-place engine restart (gen \(engineGeneration))…")
-        do {
-            try startEngineInternal()
-            debugLog("In-place restart succeeded — waiting for health check timer to confirm")
-        } catch {
-            debugLog("In-place restart failed: \(error) — recreating engine")
-            recreateEngine()
+            self.recreateEngine()
         }
     }
 
@@ -227,6 +251,7 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
     // no amount of stop/start on the same instance will fix it.
     private func recreateEngine() {
         debugLog("Recreating AVAudioEngine (gen \(engineGeneration) → \(engineGeneration + 1))")
+        crashReporter.log("AudioEngine: recreate_engine from_gen=\(engineGeneration) to_gen=\(engineGeneration + 1)")
 
         // Do NOT cancel the nap timer here — if one is pending, we want it to
         // fire and stop the engine after recovery too.
@@ -312,6 +337,7 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
 
     private func restartEngineWithRetry(attempts: Int, delay: TimeInterval, generation: Int) {
         debugLog("Scheduling engine restart in \(delay)s (gen \(generation), attempts remaining: \(attempts))")
+        crashReporter.log("AudioEngine: schedule_restart gen=\(generation) attempts=\(attempts) delay=\(delay)")
         DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
             guard let self, self.engineGeneration == generation, !self.isEngineRunning else {
                 debugLog("Engine restart skipped — generation changed or already running")
@@ -327,8 +353,13 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
                 // Re-register so we continue to track future route changes on this instance.
                 self.registerEngineObserver()
                 debugLog("Engine restart succeeded (gen \(generation)) — healthy=\(self.isEngineHealthy), isRunning=\(self.engine.isRunning)")
+                self.crashReporter.log("AudioEngine: restart_succeeded gen=\(generation)")
             } catch {
                 debugLog("Engine restart attempt failed (gen \(generation), \(attempts) left): \(error)")
+                self.crashReporter.record(
+                    error: error,
+                    userInfo: self.engineCrashContext(reason: "restart_attempt_failed")
+                )
                 if attempts > 1 {
                     self.restartEngineWithRetry(attempts: attempts - 1, delay: delay + 0.5, generation: generation)
                 } else {
@@ -340,6 +371,7 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 30.0) { [weak self] in
                         guard let self, self.engineGeneration == generation, !self.isEngineRunning else { return }
                         debugLog("30 s recovery: recreating engine (gen \(generation))")
+                        self.crashReporter.log("AudioEngine: delayed_recreate gen=\(generation)")
                         self.recreateEngine()
                     }
                 }
@@ -684,5 +716,47 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
         }
 
         return 0
+    }
+
+    private func updateCrashReporterState(
+        reason: String,
+        inputFormat: AVAudioFormat? = nil,
+        outputFormat: AVAudioFormat? = nil
+    ) {
+        crashReporter.setCustomValue(reason, forKey: "audio_engine_reason")
+        crashReporter.setCustomValue(engineGeneration, forKey: "audio_engine_generation")
+        crashReporter.setCustomValue(isEngineRunning, forKey: "audio_engine_running")
+        crashReporter.setCustomValue(isNapping, forKey: "audio_engine_napping")
+        if let inputFormat {
+            crashReporter.setCustomValue(inputFormat.sampleRate, forKey: "audio_input_sample_rate")
+            crashReporter.setCustomValue(inputFormat.channelCount, forKey: "audio_input_channel_count")
+        }
+        if let outputFormat {
+            crashReporter.setCustomValue(outputFormat.sampleRate, forKey: "audio_output_sample_rate")
+            crashReporter.setCustomValue(outputFormat.channelCount, forKey: "audio_output_channel_count")
+        }
+    }
+
+    private func engineCrashContext(
+        reason: String,
+        inputFormat: AVAudioFormat? = nil,
+        outputFormat: AVAudioFormat? = nil
+    ) -> [String: Any] {
+        var userInfo: [String: Any] = [
+            "reason": reason,
+            "engineGeneration": engineGeneration,
+            "isEngineRunning": isEngineRunning,
+            "isNapping": isNapping,
+            "isRecording": isRecording,
+        ]
+        if let inputFormat {
+            userInfo["inputSampleRate"] = inputFormat.sampleRate
+            userInfo["inputChannelCount"] = inputFormat.channelCount
+        }
+        if let outputFormat {
+            userInfo["outputSampleRate"] = outputFormat.sampleRate
+            userInfo["outputChannelCount"] = outputFormat.channelCount
+        }
+        return userInfo
     }
 }

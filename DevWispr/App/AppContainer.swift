@@ -24,6 +24,7 @@ final class AppContainer {
     let audioPlaybackService: AudioPlaybackService
     let updateChecker: UpdateChecker
     let analyticsService: AnalyticsService
+    let crashReporter: CrashReporting
 
     init(
         audioRecorder: AudioRecorder? = nil,
@@ -38,11 +39,13 @@ final class AppContainer {
         languageDetector: LanguageDetector? = nil,
         audioPlaybackService: AudioPlaybackService? = nil,
         updateChecker: UpdateChecker? = nil,
-        analyticsService: AnalyticsService? = nil
+        analyticsService: AnalyticsService? = nil,
+        crashReporter: CrashReporting? = nil
     ) {
         let resolvedLanguageDetector = languageDetector ?? DefaultLanguageDetector()
+        self.crashReporter = crashReporter ?? FirebaseCrashReporter.shared
 
-        self.audioRecorder = audioRecorder ?? AVAudioRecorderService()
+        self.audioRecorder = audioRecorder ?? AVAudioRecorderService(crashReporter: self.crashReporter)
         self.settingsStore = settingsStore ?? UserDefaultsSettingsStore()
         self.languageDetector = resolvedLanguageDetector
 

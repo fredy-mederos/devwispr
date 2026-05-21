@@ -24,6 +24,7 @@ struct AppLifecycleMonitorTests {
         var recordedMessages: [String] = []
         let monitor = AppLifecycleMonitor(
             processInfo: controller,
+            crashReporter: NoopCrashReporter(),
             sink: { recordedMessages.append($0) }
         )
 
@@ -37,7 +38,10 @@ struct AppLifecycleMonitorTests {
     @MainActor
     func recordLogsLifecycleEvents() {
         var recordedMessages: [String] = []
-        let monitor = AppLifecycleMonitor(sink: { recordedMessages.append($0) })
+        let monitor = AppLifecycleMonitor(
+            crashReporter: NoopCrashReporter(),
+            sink: { recordedMessages.append($0) }
+        )
 
         monitor.record(.didBecomeActive)
         monitor.record(.didResignActive)
