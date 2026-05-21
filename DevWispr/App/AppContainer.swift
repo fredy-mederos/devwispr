@@ -61,6 +61,10 @@ final class AppContainer {
                 return fallbackURL
             }
         }
+        let translationModelProvider: () -> String = {
+            let model = resolvedSettingsStore.translationModel?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (model?.isEmpty == false) ? model! : AppConfig.defaultTranslationModel
+        }
 
         if transcriptionService != nil || translationService != nil {
             self.transcriptionService = transcriptionService ?? {
@@ -76,7 +80,10 @@ final class AppContainer {
                         baseURLProvider: baseURLProvider,
                         apiKeyProvider: { resolvedSettingsStore.apiKey }
                     )
-                    return OpenAITranslationService(client: OpenAIClient(configuration: config))
+                    return OpenAITranslationService(
+                        client: OpenAIClient(configuration: config),
+                        modelProvider: translationModelProvider
+                    )
                 }()
             )
         } else {
@@ -86,7 +93,12 @@ final class AppContainer {
             )
             let openAIClient = OpenAIClient(configuration: config)
             self.transcriptionService = OpenAITranscriptionService(client: openAIClient, languageDetector: resolvedLanguageDetector)
-            self.translationUseCase = DefaultTranslationUseCase(service: OpenAITranslationService(client: openAIClient))
+            self.translationUseCase = DefaultTranslationUseCase(
+                service: OpenAITranslationService(
+                    client: openAIClient,
+                    modelProvider: translationModelProvider
+                )
+            )
         }
 
         self.textInserter = textInserter ?? ClipboardTextInserter()

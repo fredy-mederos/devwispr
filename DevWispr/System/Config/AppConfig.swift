@@ -7,6 +7,7 @@ import Foundation
 
 enum AppConfig {
     static let defaultOpenAIBaseURL = "https://api.openai.com/v1"
+    static let defaultTranslationModel = "gpt-5.4-mini"
     static let apiKeyURL = "https://platform.openai.com/api-keys"
     static let gitHubRepoOwner = "fredy-mederos"
     static let gitHubRepoName = "devwispr"

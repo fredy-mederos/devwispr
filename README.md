@@ -24,6 +24,7 @@ Get the latest release from the [Releases page](https://github.com/fredy-mederos
 - Floating indicator panel with live audio waveform
 - Automatic text insertion into the active app via Accessibility
 - Output language selection with optional translation
+- Quick copy for the latest transcribed message from the popover
 - Transcription history with search and pagination
 
 ## Requirements
@@ -53,15 +54,16 @@ DevWispr supports OpenAI-compatible proxies. You can configure a custom API endp
 Open a URL with the `devwispr://` scheme to configure the endpoint:
 
 ```
-devwispr://configure?baseURL=<url>&apiKeyURL=<url>
+devwispr://configure?baseURL=<url>&apiKeyURL=<url>&translationModel=<model>
 ```
 
-| Parameter   | Required | Description |
-|-------------|----------|-------------|
-| `baseURL`   | Yes      | Base URL of the OpenAI-compatible API (e.g. `https://proxy.example.com/v1`) |
-| `apiKeyURL` | No       | URL where the user can obtain an API key |
+| Parameter          | Required | Description |
+|--------------------|----------|-------------|
+| `baseURL`          | No       | Base URL of the OpenAI-compatible API (e.g. `https://proxy.example.com/v1`) |
+| `apiKeyURL`        | No       | URL where the user can obtain an API key |
+| `translationModel` | No       | Model name used for automatic translation (defaults to `gpt-5.4-mini`) |
 
-A confirmation dialog is shown before any changes are applied. Accepting switches the provider to **Custom** and stores the URLs.
+A confirmation dialog is shown before any changes are applied. Accepting updates only the fields present in the link. Providing `baseURL` switches the provider to **Custom**.
 
 **Examples:**
 
@@ -71,6 +73,15 @@ open "devwispr://configure?baseURL=https://proxy.example.com/v1"
 
 # Base URL + API key URL
 open "devwispr://configure?baseURL=https://proxy.example.com/v1&apiKeyURL=https://proxy.example.com/keys"
+
+# Translation model only (example: switch to gpt-5.4-mini)
+open "devwispr://configure?translationModel=gpt-5.4-mini"
+
+# Translation model only
+open "devwispr://configure?translationModel=gpt-4.1-mini"
+
+# Base URL + API key URL + translation model
+open "devwispr://configure?baseURL=https://proxy.example.com/v1&apiKeyURL=https://proxy.example.com/keys&translationModel=gpt-4.1-mini"
 ```
 
 To switch back to the default OpenAI endpoint, select **OpenAI** in the provider picker inside the popover.
@@ -101,4 +112,3 @@ If you discover a security vulnerability, please report it responsibly via [GitH
 ## License
 
 MIT — see [LICENSE](LICENSE).
-

@@ -25,6 +25,7 @@ struct PopoverContentView: View {
                 shortcutsCard
                 sectionLabel("API Configuration")
                 proxyURLCard
+                translationModelCard
                 apiKeyCard
                 Spacer(minLength: 4)
                 footerSection
@@ -123,6 +124,37 @@ struct PopoverContentView: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("popover_record_button")
 
+            if appState.shouldShowLatestHistoryPreview {
+                Divider()
+                    .background(WisprTheme.divider)
+
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "doc.text")
+                        .font(.system(size: 13))
+                        .foregroundStyle(WisprTheme.historyAccent)
+                        .frame(width: 18)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Latest Message")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(WisprTheme.textSecondary)
+
+                        Text(appState.latestHistoryPreviewText)
+                            .font(.system(size: 10))
+                            .foregroundStyle(WisprTheme.textTertiary)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .accessibilityIdentifier("popover_latest_preview")
+                    }
+
+                    Spacer(minLength: 8)
+
+                    PopoverCopyButton {
+                        appState.copyLatestHistoryItem()
+                    }
+                    .accessibilityIdentifier("popover_latest_copy_button")
+                }
+            }
         }
         .wisprCard()
     }
@@ -444,6 +476,29 @@ struct PopoverContentView: View {
         .accessibilityIdentifier("popover_proxyURL_card")
     }
 
+    private var translationModelCard: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "sparkles")
+                .font(.system(size: 14))
+                .foregroundStyle(WisprTheme.apiAccent)
+                .frame(width: 22)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Translation Model")
+                    .font(.system(size: 13))
+                    .foregroundStyle(WisprTheme.textPrimary)
+                Text(appState.translationModel)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(WisprTheme.textTertiary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+
+            Spacer()
+        }
+        .wisprCard()
+    }
+
     // MARK: - API Key Card
 
     private var apiKeyCard: some View {
@@ -738,6 +793,30 @@ private struct PopoverApiKeySetupView: View {
         .padding(24)
         .background(WisprTheme.background)
         .preferredColorScheme(.dark)
+    }
+}
+
+private struct PopoverCopyButton: View {
+    let action: () -> Void
+    @State private var copied = false
+
+    var body: some View {
+        Button {
+            action()
+            withAnimation { copied = true }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                withAnimation { copied = false }
+            }
+        } label: {
+            Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                .font(.system(size: 12))
+                .foregroundStyle(copied ? WisprTheme.statusOK : WisprTheme.textTertiary)
+                .frame(width: 24, height: 24)
+                .background(Color.white.opacity(0.06))
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(.plain)
+        .help("Copy to clipboard")
     }
 }
 

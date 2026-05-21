@@ -88,6 +88,7 @@ protocol SettingsStore: AnyObject {
     var holdModifierKey: HoldModifierKey { get set }
     var shortcutsEnabled: Bool { get set }
     var autoTranslateToEnglish: Bool { get set }
+    var translationModel: String? { get set }
     var useClipboardOnly: Bool { get set }
     var apiKey: String? { get set }
     var apiProvider: APIProvider { get set }

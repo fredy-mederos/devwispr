@@ -31,6 +31,7 @@ final class AppState: ObservableObject {
     @Published var apiKeyInput: String = ""
     @Published var apiKeySource: APIKeySource = .none
     var apiKeySaved: Bool { apiKeySource != .none }
+    @Published private(set) var translationModel: String
     @Published var autoTranslateToEnglish: Bool {
         didSet {
             settingsStore.autoTranslateToEnglish = autoTranslateToEnglish
@@ -121,6 +122,10 @@ final class AppState: ObservableObject {
         self.apiProvider = container.settingsStore.apiProvider
         self.customBaseURL = container.settingsStore.customBaseURL ?? ""
         self.customApiKeyURL = container.settingsStore.customApiKeyURL ?? ""
+        self.translationModel = {
+            let model = container.settingsStore.translationModel?.trimmingCharacters(in: .whitespacesAndNewlines)
+            return (model?.isEmpty == false) ? model! : AppConfig.defaultTranslationModel
+        }()
         self.autoTranslateToEnglish = container.settingsStore.autoTranslateToEnglish
         self.useClipboardOnly = container.settingsStore.useClipboardOnly
         self.currentToggleShortcut = container.settingsStore.toggleShortcutBinding
@@ -218,6 +223,12 @@ final class AppState: ObservableObject {
 
     func insertLastOutput() async {
         await recordingCoordinator.insertLastOutput()
+    }
+
+    func copyLatestHistoryItem() {
+        guard let item = latestHistoryItem else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(item.text, forType: .string)
     }
 
     func cancelProcessing() {
@@ -401,8 +412,29 @@ final class AppState: ObservableObject {
         }
     }
 
+    func updateTranslationModel(_ model: String) {
+        let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
+        let resolved = trimmed.isEmpty ? AppConfig.defaultTranslationModel : trimmed
+        translationModel = resolved
+        settingsStore.translationModel = resolved
+    }
+
     var hasApiKeyURL: Bool {
         settingsStore.resolvedApiKeyURL != nil
+    }
+
+    var latestHistoryItem: TranscriptItem? {
+        historyItems.first
+    }
+
+    var latestHistoryPreviewText: String {
+        latestHistoryItem?.text
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+    }
+
+    var shouldShowLatestHistoryPreview: Bool {
+        latestHistoryItem != nil
     }
 
     func resetToOpenAI() {

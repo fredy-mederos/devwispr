@@ -11,6 +11,7 @@ final class MockSettingsStore: SettingsStore {
     var holdModifierKey: HoldModifierKey = .control
     var shortcutsEnabled: Bool = true
     var autoTranslateToEnglish: Bool = false
+    var translationModel: String?
     var useClipboardOnly: Bool = false
     var apiKey: String?
     var apiProvider: APIProvider = .openAI

@@ -12,6 +12,7 @@ final class UserDefaultsSettingsStore: SettingsStore {
         static let holdModifierKey = "settings.holdModifierKey"
         static let shortcutsEnabled = "settings.shortcutsEnabled"
         static let autoTranslateToEnglish = "settings.autoTranslateToEnglish"
+        static let translationModel = "settings.translationModel"
         static let legacyOutputLanguage = "settings.outputLanguage"
         static let useClipboardOnly = "settings.useClipboardOnly"
         static let apiProvider = "settings.apiProvider"
@@ -85,6 +86,17 @@ final class UserDefaultsSettingsStore: SettingsStore {
             defaults.set(true, forKey: Keys.autoTranslateToEnglish)
         }
         defaults.removeObject(forKey: Keys.legacyOutputLanguage)
+    }
+
+    var translationModel: String? {
+        get { defaults.string(forKey: Keys.translationModel) }
+        set {
+            guard let value = newValue?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
+                defaults.removeObject(forKey: Keys.translationModel)
+                return
+            }
+            defaults.set(value, forKey: Keys.translationModel)
+        }
     }
 
     var useClipboardOnly: Bool {

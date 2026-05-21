@@ -14,14 +14,27 @@ struct AppStateShortcutTests {
     @MainActor
     private func makeSUT(
         settings: MockSettingsStore = MockSettingsStore(),
-        hotkeys: MockHotkeyManager = MockHotkeyManager()
+        hotkeys: MockHotkeyManager = MockHotkeyManager(),
+        historyStore: MockHistoryStore = MockHistoryStore(),
+        failedRecordingStore: MockFailedRecordingStore = MockFailedRecordingStore()
     ) -> (AppState, MockHotkeyManager, MockSettingsStore) {
         let container = AppContainer(
+            historyStore: historyStore,
+            failedRecordingStore: failedRecordingStore,
             hotkeyManager: hotkeys,
             settingsStore: settings
         )
         let appState = AppState(container: container)
         return (appState, hotkeys, settings)
+    }
+
+    private func makeItem(text: String, createdAt: Date = Date()) -> TranscriptItem {
+        TranscriptItem(
+            createdAt: createdAt,
+            text: text,
+            inputLanguage: .english,
+            outputLanguage: .english
+        )
     }
 
     // MARK: - Toggle shortcut
@@ -127,5 +140,60 @@ struct AppStateShortcutTests {
 
         #expect(hotkeys.updateHoldModifierCallCount == initialCount + 1)
         #expect(hotkeys.lastHoldModifier == .option)
+    }
+
+    // MARK: - Latest history quick copy
+
+    @Test("latest history preview appears when history exists")
+    @MainActor
+    func latestHistoryPreviewAppearsWhenHistoryExists() {
+        let historyStore = MockHistoryStore()
+        historyStore.items = [
+            makeItem(text: "Newest item", createdAt: Date(timeIntervalSince1970: 2)),
+            makeItem(text: "Older item", createdAt: Date(timeIntervalSince1970: 1))
+        ]
+
+        let (appState, _, _) = makeSUT(historyStore: historyStore)
+
+        #expect(appState.shouldShowLatestHistoryPreview == true)
+        #expect(appState.latestHistoryItem?.text == "Newest item")
+        #expect(appState.latestHistoryPreviewText == "Newest item")
+    }
+
+    @Test("copyLatestHistoryItem copies full latest history text")
+    @MainActor
+    func copyLatestHistoryItemCopiesFullText() {
+        let historyStore = MockHistoryStore()
+        historyStore.items = [makeItem(text: "Line one\nLine two")]
+        let pasteboard = NSPasteboard.general
+        let originalString = pasteboard.string(forType: .string)
+        defer {
+            pasteboard.clearContents()
+            if let originalString {
+                pasteboard.setString(originalString, forType: .string)
+            }
+        }
+
+        let (appState, _, _) = makeSUT(historyStore: historyStore)
+
+        appState.copyLatestHistoryItem()
+
+        #expect(pasteboard.string(forType: .string) == "Line one\nLine two")
+    }
+
+    @Test("clearing history removes latest history preview")
+    @MainActor
+    func clearingHistoryRemovesLatestHistoryPreview() {
+        let historyStore = MockHistoryStore()
+        historyStore.items = [makeItem(text: "Newest item")]
+
+        let (appState, _, _) = makeSUT(historyStore: historyStore)
+        #expect(appState.shouldShowLatestHistoryPreview == true)
+
+        appState.clearHistory()
+
+        #expect(appState.shouldShowLatestHistoryPreview == false)
+        #expect(appState.latestHistoryItem == nil)
+        #expect(appState.historyItems.isEmpty)
     }
 }

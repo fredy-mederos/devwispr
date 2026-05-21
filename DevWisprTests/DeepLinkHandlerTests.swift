@@ -9,59 +9,72 @@ import Testing
 
 @Suite("DeepLinkHandler Tests")
 struct DeepLinkHandlerTests {
-    @Test("Parses valid configure URL with baseURL")
     @MainActor
-    func parsesValidConfigureURL() {
-        let url = URL(string: "devwispr://configure?baseURL=https://example.com/v1")!
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        #expect(components?.scheme == "devwispr")
-        #expect(components?.host == "configure")
-        let baseURL = components?.queryItems?.first(where: { $0.name == "baseURL" })?.value
-        #expect(baseURL == "https://example.com/v1")
+    private func makeAppState(settings: MockSettingsStore = MockSettingsStore()) -> AppState {
+        AppState(container: AppContainer(settingsStore: settings))
     }
 
-    @Test("Ignores invalid scheme")
-    @MainActor
-    func ignoresInvalidScheme() {
-        let url = URL(string: "https://configure?baseURL=https://example.com/v1")!
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        #expect(components?.scheme != "devwispr")
+    @Test("Parses configure URL with translationModel")
+    func parsesConfigureURLWithTranslationModel() {
+        let url = URL(string: "devwispr://configure?translationModel=gpt-4.1-mini")!
+
+        let request = DeepLinkHandler.configurationRequest(from: url)
+
+        #expect(request == DeepLinkHandler.ConfigurationRequest(
+            baseURL: nil,
+            apiKeyURL: nil,
+            translationModel: "gpt-4.1-mini"
+        ))
     }
 
-    @Test("Ignores invalid host")
+    @Test("Model-only deeplink preserves provider and custom URLs")
     @MainActor
-    func ignoresInvalidHost() {
-        let url = URL(string: "devwispr://settings?baseURL=https://example.com/v1")!
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        #expect(components?.host != "configure")
+    func modelOnlyDeeplinkPreservesProviderAndURLs() {
+        let settings = MockSettingsStore()
+        settings.apiProvider = .custom
+        settings.customBaseURL = "https://proxy.example.com/v1"
+        settings.customApiKeyURL = "https://proxy.example.com/keys"
+        let appState = makeAppState(settings: settings)
+        let request = DeepLinkHandler.ConfigurationRequest(
+            baseURL: nil,
+            apiKeyURL: nil,
+            translationModel: "gpt-4.1-mini"
+        )
+
+        DeepLinkHandler.apply(request, to: appState)
+
+        #expect(appState.apiProvider == .custom)
+        #expect(appState.customBaseURL == "https://proxy.example.com/v1")
+        #expect(appState.customApiKeyURL == "https://proxy.example.com/keys")
+        #expect(appState.translationModel == "gpt-4.1-mini")
     }
 
-    @Test("Handles missing baseURL parameter gracefully")
+    @Test("Full deeplink with baseURL and translationModel updates both")
     @MainActor
-    func handlesMissingBaseURL() {
-        let url = URL(string: "devwispr://configure")!
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        let baseURL = components?.queryItems?.first(where: { $0.name == "baseURL" })?.value
-        #expect(baseURL == nil)
+    func fullDeeplinkUpdatesBaseURLAndTranslationModel() {
+        let settings = MockSettingsStore()
+        settings.apiProvider = .openAI
+        let appState = makeAppState(settings: settings)
+        let request = DeepLinkHandler.ConfigurationRequest(
+            baseURL: "https://proxy.example.com/v1",
+            apiKeyURL: "https://proxy.example.com/keys",
+            translationModel: "gpt-4.1-mini"
+        )
+
+        DeepLinkHandler.apply(request, to: appState)
+
+        #expect(appState.apiProvider == .custom)
+        #expect(appState.customBaseURL == "https://proxy.example.com/v1")
+        #expect(appState.customApiKeyURL == "https://proxy.example.com/keys")
+        #expect(appState.translationModel == "gpt-4.1-mini")
     }
 
-    @Test("Parses configure URL with both baseURL and apiKeyURL")
-    @MainActor
-    func parsesBothBaseURLAndApiKeyURL() {
-        let url = URL(string: "devwispr://configure?baseURL=https://example.com/v1&apiKeyURL=https://example.com/api-keys")!
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        let baseURL = components?.queryItems?.first(where: { $0.name == "baseURL" })?.value
-        let apiKeyURL = components?.queryItems?.first(where: { $0.name == "apiKeyURL" })?.value
-        #expect(baseURL == "https://example.com/v1")
-        #expect(apiKeyURL == "https://example.com/api-keys")
-    }
+    @Test("Ignores configure URL with no supported parameters")
+    func ignoresConfigureURLWithNoSupportedParameters() {
+        let url = URL(string: "devwispr://configure?apiKeyURL=https://proxy.example.com/keys")!
 
-    @Test("Parses configure URL with only baseURL — apiKeyURL is nil")
-    @MainActor
-    func parsesBaseURLOnlyApiKeyURLNil() {
-        let url = URL(string: "devwispr://configure?baseURL=https://example.com/v1")!
-        let components = URLComponents(url: url, resolvingAgainstBaseURL: false)
-        let apiKeyURL = components?.queryItems?.first(where: { $0.name == "apiKeyURL" })?.value
-        #expect(apiKeyURL == nil)
+        let request = DeepLinkHandler.configurationRequest(from: url)
+
+        #expect(request == nil)
     }
 }

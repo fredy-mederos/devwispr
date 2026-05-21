@@ -7,27 +7,76 @@ import AppKit
 import Foundation
 
 struct DeepLinkHandler {
-    @MainActor
-    static func handle(_ url: URL, appState: AppState) {
-        guard url.scheme == "devwispr", url.host == "configure" else { return }
-        let params = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+    struct ConfigurationRequest: Equatable {
+        let baseURL: String?
+        let apiKeyURL: String?
+        let translationModel: String?
 
-        if let baseURL = params?.first(where: { $0.name == "baseURL" })?.value, !baseURL.isEmpty {
-            let apiKeyURL = params?.first(where: { $0.name == "apiKeyURL" })?.value
-            showConfirmation(baseURL: baseURL, apiKeyURL: apiKeyURL, appState: appState)
+        var hasChanges: Bool {
+            baseURL != nil || translationModel != nil
         }
     }
 
     @MainActor
-    private static func showConfirmation(baseURL: String, apiKeyURL: String?, appState: AppState) {
-        var message = String(localized: "DevWispr received a configuration request.\n\nSet API base URL to:\n\(baseURL)")
-        if let apiKeyURL, !apiKeyURL.isEmpty {
-            message += String(localized: "\n\nAPI key URL:\n\(apiKeyURL)")
+    static func handle(_ url: URL, appState: AppState) {
+        guard let request = configurationRequest(from: url) else { return }
+        showConfirmation(for: request, appState: appState)
+    }
+
+    @MainActor
+    static func apply(_ request: ConfigurationRequest, to appState: AppState) {
+        if let baseURL = request.baseURL {
+            appState.apiProvider = .custom
+            appState.customBaseURL = baseURL
+            if let apiKeyURL = request.apiKeyURL {
+                appState.customApiKeyURL = apiKeyURL
+            }
         }
 
+        if let translationModel = request.translationModel {
+            appState.updateTranslationModel(translationModel)
+        }
+    }
+
+    static func configurationRequest(from url: URL) -> ConfigurationRequest? {
+        guard url.scheme == "devwispr", url.host == "configure" else { return nil }
+        let params = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
+        let baseURL = normalizedQueryValue(named: "baseURL", in: params)
+        let translationModel = normalizedQueryValue(named: "translationModel", in: params)
+        let apiKeyURL = baseURL == nil ? nil : normalizedQueryValue(named: "apiKeyURL", in: params)
+
+        let request = ConfigurationRequest(
+            baseURL: baseURL,
+            apiKeyURL: apiKeyURL,
+            translationModel: translationModel
+        )
+
+        return request.hasChanges ? request : nil
+    }
+
+    static func confirmationMessage(for request: ConfigurationRequest) -> String {
+        var sections = [String(localized: "DevWispr received a configuration request.")]
+
+        if let baseURL = request.baseURL {
+            sections.append(String(localized: "Set API base URL to:\n\(baseURL)"))
+        }
+
+        if let apiKeyURL = request.apiKeyURL {
+            sections.append(String(localized: "API key URL:\n\(apiKeyURL)"))
+        }
+
+        if let translationModel = request.translationModel {
+            sections.append(String(localized: "Set translation model to:\n\(translationModel)"))
+        }
+
+        return sections.joined(separator: "\n\n")
+    }
+
+    @MainActor
+    private static func showConfirmation(for request: ConfigurationRequest, appState: AppState) {
         let alert = NSAlert()
         alert.messageText = String(localized: "Configure DevWispr")
-        alert.informativeText = message
+        alert.informativeText = confirmationMessage(for: request)
         alert.alertStyle = .informational
         alert.addButton(withTitle: String(localized: "Apply"))
         alert.addButton(withTitle: String(localized: "Cancel"))
@@ -36,9 +85,15 @@ struct DeepLinkHandler {
         let response = alert.runModal()
 
         if response == .alertFirstButtonReturn {
-            appState.apiProvider = .custom
-            appState.customBaseURL = baseURL
-            appState.customApiKeyURL = apiKeyURL ?? ""
+            apply(request, to: appState)
         }
+    }
+
+    private static func normalizedQueryValue(named name: String, in params: [URLQueryItem]?) -> String? {
+        guard let rawValue = params?.first(where: { $0.name == name })?.value else {
+            return nil
+        }
+        let value = rawValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        return value.isEmpty ? nil : value
     }
 }

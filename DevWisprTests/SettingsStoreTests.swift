@@ -22,11 +22,24 @@ struct SettingsStoreTests {
         #expect(store.autoTranslateToEnglish == false)
     }
 
+    @Test("Default translation model falls back to app config")
+    func defaultTranslationModelFallsBackToAppConfig() {
+        let (store, _) = makeSUT()
+        #expect((store.translationModel ?? AppConfig.defaultTranslationModel) == AppConfig.defaultTranslationModel)
+    }
+
     @Test("Round-trip autoTranslateToEnglish")
     func roundTripAutoTranslateToEnglish() {
         let (store, _) = makeSUT()
         store.autoTranslateToEnglish = true
         #expect(store.autoTranslateToEnglish == true)
+    }
+
+    @Test("Round-trip translationModel")
+    func roundTripTranslationModel() {
+        let (store, _) = makeSUT()
+        store.translationModel = "gpt-4.1-mini"
+        #expect(store.translationModel == "gpt-4.1-mini")
     }
 
     @Test("Migration: non-English outputLanguage migrates to autoTranslateToEnglish true")
