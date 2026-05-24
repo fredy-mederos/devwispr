@@ -28,7 +28,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         #endif
 
         FirebaseApp.configure()
-        FirebaseCrashReporter.shared.setCollectionEnabled(true)
         lifecycleMonitor.applicationDidFinishLaunching()
 
         let container = AppContainer(crashReporter: FirebaseCrashReporter.shared)
@@ -38,8 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let appVersion = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "unknown"
         let appBuild = Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "unknown"
-        FirebaseCrashReporter.shared.setCustomValue(appVersion, forKey: "app_version")
-        FirebaseCrashReporter.shared.setCustomValue(appBuild, forKey: "app_build")
+        // Crashlytics is temporarily disabled while we investigate notarization delays.
         container.analyticsService.logEvent(.appLaunched(version: appVersion))
 
         popoverController = PopoverController(appState: appState)
