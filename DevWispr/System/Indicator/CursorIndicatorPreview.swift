@@ -29,7 +29,8 @@ private struct CursorPillPreviewView: View {
     var body: some View {
         ZStack {
             Capsule()
-                .fill(.ultraThinMaterial)
+                .fill(WisprTheme.background)
+                .strokeBorder(.white.opacity(0.25), lineWidth: 1)
 
             content
         }
@@ -59,16 +60,16 @@ private struct CursorPillPreviewView: View {
         case .transcribing:
             ProgressView()
                 .controlSize(.small)
-                .tint(.gray)
+                .tint(.white)
 
         case .copied:
             HStack(spacing: 6) {
                 Image(systemName: "doc.on.clipboard.fill")
                     .font(.system(size: 14))
-                    .foregroundStyle(.gray)
+                    .foregroundStyle(.white)
                 Text("Copied")
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.gray)
+                    .foregroundStyle(.white)
             }
 
         case .error:
@@ -121,6 +122,7 @@ private struct AudioWaveformRepresentable: NSViewRepresentable {
 
     func makeNSView(context: Context) -> AudioWaveformView {
         let view = AudioWaveformView()
+        view.barColor = NSColor(red: 0.45, green: 0.78, blue: 1, alpha: 1)
         applyLevels(to: view)
         return view
     }

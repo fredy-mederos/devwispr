@@ -20,9 +20,16 @@ final class CursorIndicatorController {
 
     private static let pillSize = NSSize(width: 126, height: 30)
     private static let waveformVisibleWidth: CGFloat = 70
+    private static let waveformHeight: CGFloat = 22
     private static let stopButtonSize: CGFloat = 18
     private static let iconSize: CGFloat = 14
-    private static let feedbackForegroundColor = NSColor.systemGray
+
+    // Fixed colours: the pill floats over arbitrary content, so its contrast
+    // must not depend on what is behind it or on the system appearance.
+    private static let pillColor = WisprTheme.backgroundNS
+    private static let pillBorderColor = NSColor.white.withAlphaComponent(0.25)
+    private static let waveformColor = NSColor(red: 0.45, green: 0.78, blue: 1, alpha: 1)
+    private static let feedbackForegroundColor = NSColor.white
 
     // MARK: - Views
 
@@ -69,6 +76,9 @@ final class CursorIndicatorController {
         panel.isReleasedWhenClosed = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
+        panel.hasShadow = true
+        // Light spinner on the dark pill, regardless of the system appearance.
+        panel.appearance = NSAppearance(named: .darkAqua)
         panel.contentMinSize = size
         panel.contentMaxSize = size
 
@@ -83,6 +93,7 @@ final class CursorIndicatorController {
 
         // Waveform in a clipping container — pin trailing edge so the most
         // recent bars (rightmost) are always visible inside the narrower pill.
+        waveformView.barColor = Self.waveformColor
         waveformView.translatesAutoresizingMaskIntoConstraints = false
         waveformContainer.translatesAutoresizingMaskIntoConstraints = false
         waveformContainer.wantsLayer = true
@@ -93,9 +104,9 @@ final class CursorIndicatorController {
             waveformView.trailingAnchor.constraint(equalTo: waveformContainer.trailingAnchor),
             waveformView.centerYAnchor.constraint(equalTo: waveformContainer.centerYAnchor),
             waveformView.widthAnchor.constraint(equalToConstant: AudioWaveformView.totalWidth),
-            waveformView.heightAnchor.constraint(equalToConstant: AudioWaveformView.totalHeight),
+            waveformView.heightAnchor.constraint(equalToConstant: Self.waveformHeight),
             waveformContainer.widthAnchor.constraint(equalToConstant: Self.waveformVisibleWidth),
-            waveformContainer.heightAnchor.constraint(equalToConstant: AudioWaveformView.totalHeight),
+            waveformContainer.heightAnchor.constraint(equalToConstant: Self.waveformHeight),
         ])
 
         // Stop button — small circular red button shown only during listening
@@ -122,6 +133,11 @@ final class CursorIndicatorController {
         spinner.style = .spinning
         spinner.controlSize = .small
         spinner.isIndeterminate = true
+        // The system spinner is mid-gray; brighten it for the dark pill.
+        if let brighten = CIFilter(name: "CIColorControls", parameters: ["inputBrightness": 0.5]) {
+            spinner.wantsLayer = true
+            spinner.contentFilters = [brighten]
+        }
         spinner.isHidden = true
 
         // Icon for copy / error states
@@ -154,23 +170,20 @@ final class CursorIndicatorController {
             stack.centerYAnchor.constraint(equalTo: innerContent.centerYAnchor),
         ])
 
-        // Frosted glass pill
-        let glassView = NSGlassEffectView()
-        glassView.cornerRadius = size.height / 2
-        glassView.style = .regular
-        glassView.contentView = innerContent
-        glassView.translatesAutoresizingMaskIntoConstraints = false
-
-        let wrapper = NSView()
-        wrapper.translatesAutoresizingMaskIntoConstraints = false
-        wrapper.addSubview(glassView)
+        let pillView = NSView(frame: NSRect(origin: .zero, size: size))
+        pillView.wantsLayer = true
+        pillView.layer?.backgroundColor = Self.pillColor.cgColor
+        pillView.layer?.cornerRadius = size.height / 2
+        pillView.layer?.borderWidth = 1
+        pillView.layer?.borderColor = Self.pillBorderColor.cgColor
+        pillView.addSubview(innerContent)
         NSLayoutConstraint.activate([
-            glassView.leadingAnchor.constraint(equalTo: wrapper.leadingAnchor),
-            glassView.trailingAnchor.constraint(equalTo: wrapper.trailingAnchor),
-            glassView.topAnchor.constraint(equalTo: wrapper.topAnchor),
-            glassView.bottomAnchor.constraint(equalTo: wrapper.bottomAnchor),
+            innerContent.leadingAnchor.constraint(equalTo: pillView.leadingAnchor),
+            innerContent.trailingAnchor.constraint(equalTo: pillView.trailingAnchor),
+            innerContent.topAnchor.constraint(equalTo: pillView.topAnchor),
+            innerContent.bottomAnchor.constraint(equalTo: pillView.bottomAnchor),
         ])
-        panel.contentView = wrapper
+        panel.contentView = pillView
     }
 
     // MARK: - Combine Bindings
@@ -217,6 +230,13 @@ final class CursorIndicatorController {
     private func refreshPill() {
         switch currentStatus {
         case .recording:
+            // A pending dismiss from the previous "Copied"/"Error" pill would
+            // otherwise hide this recording's pill.
+            if autoDismissWorkItem != nil {
+                autoDismissWorkItem?.cancel()
+                autoDismissWorkItem = nil
+                panelOrigin = nil
+            }
             capturePillPosition()
             showPillIfNeeded()
             showContent(.none)

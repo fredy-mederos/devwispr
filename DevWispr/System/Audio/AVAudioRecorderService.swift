@@ -532,7 +532,7 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
     private func handleTap(buffer: AVAudioPCMBuffer) {
         let copy = copyBuffer(buffer)
         let rawRMS = normalizedRMS(buffer)
-        let level = min(max(rawRMS * 4, 0), 1)
+        let level = Self.displayLevel(forRMS: rawRMS)
 
         lock.lock()
         let wasNil = _lastTapTime == nil
@@ -641,6 +641,17 @@ final class AVAudioRecorderService: NSObject, AudioRecorder {
             memcpy(dstData, srcData, bytes)
         }
         return copy
+    }
+
+    /// Maps a linear RMS value to a 0...1 level for the waveform. Uses a dB
+    /// scale because normal speech is only ~0.01-0.05 RMS, which looks like a
+    /// flat line on a linear scale.
+    static func displayLevel(forRMS rms: Double) -> Double {
+        let floorDB = -50.0
+        let ceilingDB = -15.0
+        guard rms > 0 else { return 0 }
+        let db = 20 * log10(rms)
+        return min(max((db - floorDB) / (ceilingDB - floorDB), 0), 1)
     }
 
     private func normalizedRMS(_ buffer: AVAudioPCMBuffer) -> Double {

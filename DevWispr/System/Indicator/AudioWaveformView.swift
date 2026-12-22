@@ -12,6 +12,10 @@ final class AudioWaveformView: NSView {
     static let totalWidth: CGFloat = CGFloat(sampleCount) * (barWidth + barSpacing) - barSpacing
     static let totalHeight: CGFloat = 32
 
+    var barColor: NSColor = .controlAccentColor {
+        didSet { needsDisplay = true }
+    }
+
     private var levels: [Double] = Array(repeating: 0, count: sampleCount)
 
     override var intrinsicContentSize: NSSize {
@@ -34,18 +38,17 @@ final class AudioWaveformView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
 
-        let color = NSColor.controlAccentColor
         let midY = bounds.midY
 
         for (index, level) in levels.enumerated() {
             let clampedLevel = min(max(level, 0), 1)
-            let barHeight = max(2, CGFloat(clampedLevel) * Self.totalHeight)
+            let barHeight = max(2, CGFloat(clampedLevel) * bounds.height)
             let x = CGFloat(index) * (Self.barWidth + Self.barSpacing)
             let y = midY - barHeight / 2
             let rect = NSRect(x: x, y: y, width: Self.barWidth, height: barHeight)
-            let opacity = 0.4 + 0.6 * clampedLevel
+            let opacity = 0.7 + 0.3 * clampedLevel
 
-            color.withAlphaComponent(opacity).setFill()
+            barColor.withAlphaComponent(opacity).setFill()
             let path = NSBezierPath(roundedRect: rect, xRadius: Self.barWidth / 2, yRadius: Self.barWidth / 2)
             path.fill()
         }
