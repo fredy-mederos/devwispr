@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-macOS menu-bar dictation app. Hold or toggle a hotkey to record speech; the app transcribes via OpenAI Whisper, optionally translates, and inserts the text into the active application. Apple Silicon only.
+macOS menu-bar dictation app. Hold or toggle a hotkey to record speech; the app transcribes via the OpenAI transcription API, optionally translates, and inserts the text into the active application. Apple Silicon only.
 
 - **Platform:** macOS 26.0+, arm64
 - **Language:** Swift + SwiftUI / AppKit
@@ -33,7 +33,7 @@ Presentation/    — SwiftUI views + view models
 | `App/RecordingCoordinator.swift` | Orchestrates record → transcribe → translate → insert pipeline |
 | `App/APIKeyManager.swift` | Keychain-backed API key storage and validation |
 | `App/DeepLinkHandler.swift` | Handles `devwispr://configure` deep links |
-| `System/Config/AppConfig.swift` | Constants: min recording duration (1000ms), engine idle timeout (15s), URLs |
+| `System/Config/AppConfig.swift` | Constants: default models, min recording duration (1000ms), engine idle timeout (15s), URLs |
 | `System/Audio/AVAudioRecorderService.swift` | Audio engine with recovery, pre-roll buffering, napping |
 | `System/Hotkeys/HotKeyManager.swift` | Global hotkey registration (HotKey lib + NSEvent monitors) |
 | `System/Settings/UserDefaultsSettingsStore.swift` | UserDefaults persistence for preferences |
@@ -185,6 +185,14 @@ API keys are stored in the macOS **Keychain** via `KeychainHelper`, not in UserD
 ### Custom API providers
 
 `APIProvider` enum: `.openAI` (default) or `.custom`. Custom providers configure a base URL and optional API key URL. The deep link `devwispr://configure?baseURL=<url>&apiKeyURL=<url>` triggers a confirmation dialog, then stores the custom provider settings.
+
+### Models
+
+Model names are never hardcoded in services. Defaults live in `AppConfig` (`defaultTranscriptionModel`, `defaultTranslationModel`); `SettingsStore.transcriptionModel` / `translationModel` hold an optional override (nil = follow the app default). Services receive a `modelProvider` closure from `AppContainer`, so a change applies to the next request without recreating anything.
+
+Overrides are set with `devwispr://configure?transcriptionModel=<model>&translationModel=<model>` (either parameter alone works, and both combine with `baseURL`). `AppState.resetTranscriptionModel()` / `resetTranslationModel()` clear the override; the popover shows a Reset button while a model differs from the default.
+
+When a provider retires a model, change the default in `AppConfig` only.
 
 ---
 

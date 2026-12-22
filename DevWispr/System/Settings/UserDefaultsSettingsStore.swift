@@ -12,6 +12,7 @@ final class UserDefaultsSettingsStore: SettingsStore {
         static let holdModifierKey = "settings.holdModifierKey"
         static let shortcutsEnabled = "settings.shortcutsEnabled"
         static let autoTranslateToEnglish = "settings.autoTranslateToEnglish"
+        static let transcriptionModel = "settings.transcriptionModel"
         static let translationModel = "settings.translationModel"
         static let legacyOutputLanguage = "settings.outputLanguage"
         static let useClipboardOnly = "settings.useClipboardOnly"
@@ -88,15 +89,24 @@ final class UserDefaultsSettingsStore: SettingsStore {
         defaults.removeObject(forKey: Keys.legacyOutputLanguage)
     }
 
+    var transcriptionModel: String? {
+        get { defaults.string(forKey: Keys.transcriptionModel) }
+        set { setModel(newValue, forKey: Keys.transcriptionModel) }
+    }
+
     var translationModel: String? {
         get { defaults.string(forKey: Keys.translationModel) }
-        set {
-            guard let value = newValue?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
-                defaults.removeObject(forKey: Keys.translationModel)
-                return
-            }
-            defaults.set(value, forKey: Keys.translationModel)
+        set { setModel(newValue, forKey: Keys.translationModel) }
+    }
+
+    /// Stores a trimmed model name; nil or blank removes the override so the
+    /// app default applies.
+    private func setModel(_ model: String?, forKey key: String) {
+        guard let value = model?.trimmingCharacters(in: .whitespacesAndNewlines), !value.isEmpty else {
+            defaults.removeObject(forKey: key)
+            return
         }
+        defaults.set(value, forKey: key)
     }
 
     var useClipboardOnly: Bool {

@@ -77,7 +77,7 @@ final class OpenAITranscriptionService: TranscriptionService {
     }
 
     private let client: OpenAIClient
-    private let model: String
+    private let modelProvider: () -> String
     private let languageDetector: LanguageDetector
     private let maxUploadBytes: Int
     private let targetUploadBytes: Int
@@ -87,7 +87,7 @@ final class OpenAITranscriptionService: TranscriptionService {
 
     init(
         client: OpenAIClient,
-        model: String = "whisper-1",
+        modelProvider: @escaping () -> String = { AppConfig.defaultTranscriptionModel },
         languageDetector: LanguageDetector,
         maxUploadBytes: Int = AppConfig.whisperMaxUploadBytes,
         targetUploadBytes: Int = AppConfig.whisperTargetUploadBytes,
@@ -96,7 +96,7 @@ final class OpenAITranscriptionService: TranscriptionService {
         audioTranscoder: any AudioTranscoding = DefaultAudioTranscoder()
     ) {
         self.client = client
-        self.model = model
+        self.modelProvider = modelProvider
         self.languageDetector = languageDetector
         self.maxUploadBytes = maxUploadBytes
         self.targetUploadBytes = targetUploadBytes
@@ -122,8 +122,10 @@ final class OpenAITranscriptionService: TranscriptionService {
             }
         }
 
+        // Resolve once so every chunk of a recording uses the same model.
+        let model = AppConfig.resolvedModel(modelProvider(), fallback: AppConfig.defaultTranscriptionModel)
         let chunks = try await uploads.asyncMap { upload in
-            try await transcribeSingleFile(upload: upload)
+            try await transcribeSingleFile(upload: upload, model: model)
         }
         let finalText = chunks.joined(separator: AppConfig.transcriptionChunkJoinSeparator)
         let detected = languageDetector.detectLanguage(for: finalText) ?? .english
@@ -214,10 +216,10 @@ final class OpenAITranscriptionService: TranscriptionService {
         }
     }
 
-    private func transcribeSingleFile(upload: PreparedUpload) async throws -> String {
+    private func transcribeSingleFile(upload: PreparedUpload, model: String) async throws -> String {
         let fileData = try Data(contentsOf: upload.fileURL)
         let filename = upload.fileURL.lastPathComponent
-        debugLog("Transcribing chunk \(filename): \(fileData.count) bytes (\(fileData.count / 1024) KB)")
+        debugLog("Transcribing chunk \(filename) with \(model): \(fileData.count) bytes (\(fileData.count / 1024) KB)")
 
         var builder = MultipartFormBuilder()
         builder.field(name: "model", value: model)

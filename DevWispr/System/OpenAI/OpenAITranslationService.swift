@@ -16,8 +16,7 @@ final class OpenAITranslationService: TranslationService {
 
     func translate(text: String, to outputLanguage: Language) async throws -> TranslationResult {
         let prompt = "Translate the following text into \(outputLanguage.displayName). Return only the translated text.\n\nText:\n\(text)"
-        let requestedModel = modelProvider().trimmingCharacters(in: .whitespacesAndNewlines)
-        let model = requestedModel.isEmpty ? AppConfig.defaultTranslationModel : requestedModel
+        let model = AppConfig.resolvedModel(modelProvider(), fallback: AppConfig.defaultTranslationModel)
         let payload = ResponsesAPIRequest(model: model, input: prompt)
 
         let body = try JSONEncoder().encode(payload)

@@ -45,6 +45,70 @@ struct OpenAITranscriptionServiceTests {
         #expect(data(body, containsASCII: ".m4a\""))
     }
 
+    @Test("sends the default transcription model when none is configured")
+    func sendsDefaultTranscriptionModel() async throws {
+        let testID = UUID().uuidString
+        URLProtocolStub.registerHandler(testID: testID) { _ in
+            let response = HTTPURLResponse(url: URL(string: "https://example.test/v1/audio/transcriptions")!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, Data("{\"text\":\"hello\"}".utf8))
+        }
+
+        let sourceURL = try makeTempSourceFile()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+
+        let service = OpenAITranscriptionService(
+            client: makeClient(testID: testID),
+            languageDetector: StubLanguageDetector(language: .english),
+            audioTranscoder: StubAudioTranscoder(
+                duration: 30,
+                transcode: { _ in try makeTempM4AFile(sizeBytes: 1_024) }
+            )
+        )
+
+        _ = try await service.transcribe(audioFileURL: sourceURL)
+
+        let request = try #require(URLProtocolStub.requests(for: testID).first)
+        let body = try #require(requestBodyData(for: request))
+        #expect(data(body, containsASCII: "name=\"model\"\r\n\r\n\(AppConfig.defaultTranscriptionModel)\r\n"))
+    }
+
+    @Test("reads the transcription model from the provider on every call")
+    func readsTranscriptionModelFromProvider() async throws {
+        let testID = UUID().uuidString
+        URLProtocolStub.registerHandler(testID: testID) { _ in
+            let response = HTTPURLResponse(url: URL(string: "https://example.test/v1/audio/transcriptions")!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, Data("{\"text\":\"hello\"}".utf8))
+        }
+
+        let sourceURL = try makeTempSourceFile()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+
+        let currentModel = LockedBox<String>("stt-model-a")
+        let service = OpenAITranscriptionService(
+            client: makeClient(testID: testID),
+            modelProvider: { currentModel.value },
+            languageDetector: StubLanguageDetector(language: .english),
+            audioTranscoder: StubAudioTranscoder(
+                duration: 30,
+                transcode: { _ in try makeTempM4AFile(sizeBytes: 1_024) }
+            )
+        )
+
+        _ = try await service.transcribe(audioFileURL: sourceURL)
+        currentModel.withValue { $0 = "  " }
+        _ = try await service.transcribe(audioFileURL: sourceURL)
+
+        let requests = URLProtocolStub.requests(for: testID)
+        #expect(requests.count == 2)
+        let firstRequest = try #require(requests.first)
+        let secondRequest = try #require(requests.last)
+        let firstBody = try #require(requestBodyData(for: firstRequest))
+        let secondBody = try #require(requestBodyData(for: secondRequest))
+        #expect(data(firstBody, containsASCII: "name=\"model\"\r\n\r\nstt-model-a\r\n"))
+        // A blank configured value falls back to the app default.
+        #expect(data(secondBody, containsASCII: "name=\"model\"\r\n\r\n\(AppConfig.defaultTranscriptionModel)\r\n"))
+    }
+
     @Test("oversized upload is split and merged in order")
     func oversizedUploadSplitsAndMerges() async throws {
         let testID = UUID().uuidString

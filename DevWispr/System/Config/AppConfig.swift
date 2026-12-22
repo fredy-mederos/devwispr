@@ -7,7 +7,11 @@ import Foundation
 
 enum AppConfig {
     static let defaultOpenAIBaseURL = "https://api.openai.com/v1"
-    static let defaultTranslationModel = "gpt-5.4-mini"
+    /// Speech-to-text model sent to `audio/transcriptions`. `whisper-1` and the
+    /// `gpt-4o-*-transcribe` models are scheduled for shutdown on 2027-02-26.
+    static let defaultTranscriptionModel = "gpt-transcribe"
+    /// Text model sent to `responses` for automatic translation.
+    static let defaultTranslationModel = "gpt-6-luna"
     static let apiKeyURL = "https://platform.openai.com/api-keys"
     static let gitHubRepoOwner = "fredy-mederos"
     static let gitHubRepoName = "devwispr"
@@ -32,6 +36,12 @@ enum AppConfig {
     static let whisperNormalizeAudioBeforeUpload: Bool = true
     /// Separator used when merging multiple chunk transcriptions.
     static let transcriptionChunkJoinSeparator: String = "\n\n"
+
+    /// Returns the trimmed model name, or `fallback` when it is nil or blank.
+    static func resolvedModel(_ model: String?, fallback: String) -> String {
+        let trimmed = model?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return trimmed.isEmpty ? fallback : trimmed
+    }
 
 #if DEBUG
     /// Debug-only: keep a local copy of captured recordings for manual audio

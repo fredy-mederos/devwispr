@@ -64,9 +64,11 @@ final class AppContainer {
                 return fallbackURL
             }
         }
+        let transcriptionModelProvider: () -> String = {
+            AppConfig.resolvedModel(resolvedSettingsStore.transcriptionModel, fallback: AppConfig.defaultTranscriptionModel)
+        }
         let translationModelProvider: () -> String = {
-            let model = resolvedSettingsStore.translationModel?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (model?.isEmpty == false) ? model! : AppConfig.defaultTranslationModel
+            AppConfig.resolvedModel(resolvedSettingsStore.translationModel, fallback: AppConfig.defaultTranslationModel)
         }
 
         if transcriptionService != nil || translationService != nil {
@@ -75,7 +77,11 @@ final class AppContainer {
                     baseURLProvider: baseURLProvider,
                     apiKeyProvider: { resolvedSettingsStore.apiKey }
                 )
-                return OpenAITranscriptionService(client: OpenAIClient(configuration: config), languageDetector: resolvedLanguageDetector)
+                return OpenAITranscriptionService(
+                    client: OpenAIClient(configuration: config),
+                    modelProvider: transcriptionModelProvider,
+                    languageDetector: resolvedLanguageDetector
+                )
             }()
             self.translationUseCase = DefaultTranslationUseCase(
                 service: translationService ?? {
@@ -95,7 +101,11 @@ final class AppContainer {
                 apiKeyProvider: { resolvedSettingsStore.apiKey }
             )
             let openAIClient = OpenAIClient(configuration: config)
-            self.transcriptionService = OpenAITranscriptionService(client: openAIClient, languageDetector: resolvedLanguageDetector)
+            self.transcriptionService = OpenAITranscriptionService(
+                client: openAIClient,
+                modelProvider: transcriptionModelProvider,
+                languageDetector: resolvedLanguageDetector
+            )
             self.translationUseCase = DefaultTranslationUseCase(
                 service: OpenAITranslationService(
                     client: openAIClient,

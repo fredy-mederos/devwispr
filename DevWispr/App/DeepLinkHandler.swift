@@ -10,10 +10,11 @@ struct DeepLinkHandler {
     struct ConfigurationRequest: Equatable {
         let baseURL: String?
         let apiKeyURL: String?
+        let transcriptionModel: String?
         let translationModel: String?
 
         var hasChanges: Bool {
-            baseURL != nil || translationModel != nil
+            baseURL != nil || transcriptionModel != nil || translationModel != nil
         }
     }
 
@@ -33,6 +34,10 @@ struct DeepLinkHandler {
             }
         }
 
+        if let transcriptionModel = request.transcriptionModel {
+            appState.updateTranscriptionModel(transcriptionModel)
+        }
+
         if let translationModel = request.translationModel {
             appState.updateTranslationModel(translationModel)
         }
@@ -42,12 +47,14 @@ struct DeepLinkHandler {
         guard url.scheme == "devwispr", url.host == "configure" else { return nil }
         let params = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems
         let baseURL = normalizedQueryValue(named: "baseURL", in: params)
+        let transcriptionModel = normalizedQueryValue(named: "transcriptionModel", in: params)
         let translationModel = normalizedQueryValue(named: "translationModel", in: params)
         let apiKeyURL = baseURL == nil ? nil : normalizedQueryValue(named: "apiKeyURL", in: params)
 
         let request = ConfigurationRequest(
             baseURL: baseURL,
             apiKeyURL: apiKeyURL,
+            transcriptionModel: transcriptionModel,
             translationModel: translationModel
         )
 
@@ -63,6 +70,10 @@ struct DeepLinkHandler {
 
         if let apiKeyURL = request.apiKeyURL {
             sections.append(String(localized: "API key URL:\n\(apiKeyURL)"))
+        }
+
+        if let transcriptionModel = request.transcriptionModel {
+            sections.append(String(localized: "Set transcription model to:\n\(transcriptionModel)"))
         }
 
         if let translationModel = request.translationModel {

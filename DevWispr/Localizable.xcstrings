@@ -79,6 +79,16 @@
         }
       }
     },
+    "API key URL:\n%@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "URL de clave API:\n%@"
+          }
+        }
+      }
+    },
     "Apply" : {
       "localizations" : {
         "es" : {
@@ -240,6 +250,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "DevWispr"
+          }
+        }
+      }
+    },
+    "DevWispr received a configuration request." : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "DevWispr recibió una solicitud de configuración."
           }
         }
       }
@@ -735,6 +755,36 @@
         }
       }
     },
+    "Set API base URL to:\n%@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Establecer URL base de API a:\n%@"
+          }
+        }
+      }
+    },
+    "Set transcription model to:\n%@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Establecer modelo de transcripción a:\n%@"
+          }
+        }
+      }
+    },
+    "Set translation model to:\n%@" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Establecer modelo de traducción a:\n%@"
+          }
+        }
+      }
+    },
     "Set Up" : {
       "localizations" : {
         "es" : {
@@ -840,6 +890,16 @@
         }
       }
     },
+    "Transcription Model" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelo de transcripción"
+          }
+        }
+      }
+    },
     "Transcriptions" : {
 
     },
@@ -869,6 +929,16 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "Traduciendo"
+          }
+        }
+      }
+    },
+    "Translation Model" : {
+      "localizations" : {
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Modelo de traducción"
           }
         }
       }

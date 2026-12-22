@@ -6,7 +6,7 @@
 
 # DevWispr
 
-A macOS menu-bar dictation app that transcribes speech to text using the OpenAI Whisper API and inserts it into the active application. Apple Silicon only.
+A macOS menu-bar dictation app that transcribes speech to text using the OpenAI transcription API and inserts it into the active application. Apple Silicon only.
 
 <p align="center">
   <img src="screenshots/screenshot-1.png" alt="DevWispr popover" width="260" />
@@ -47,23 +47,26 @@ The app will request on launch:
 
 ### 3. Custom API Environment
 
-DevWispr supports OpenAI-compatible proxies. You can configure a custom API endpoint using a deeplink or an environment variable.
+DevWispr supports OpenAI-compatible proxies. You can configure a custom API endpoint and the models it uses with a deeplink.
 
 #### Deeplink
 
-Open a URL with the `devwispr://` scheme to configure the endpoint:
+Open a URL with the `devwispr://` scheme to configure the endpoint and models:
 
 ```
-devwispr://configure?baseURL=<url>&apiKeyURL=<url>&translationModel=<model>
+devwispr://configure?baseURL=<url>&apiKeyURL=<url>&transcriptionModel=<model>&translationModel=<model>
 ```
 
-| Parameter          | Required | Description |
-|--------------------|----------|-------------|
-| `baseURL`          | No       | Base URL of the OpenAI-compatible API (e.g. `https://proxy.example.com/v1`) |
-| `apiKeyURL`        | No       | URL where the user can obtain an API key |
-| `translationModel` | No       | Model name used for automatic translation (defaults to `gpt-5.4-mini`) |
+| Parameter            | Required | Description |
+|----------------------|----------|-------------|
+| `baseURL`            | No       | Base URL of the OpenAI-compatible API (e.g. `https://proxy.example.com/v1`) |
+| `apiKeyURL`          | No       | URL where the user can obtain an API key (only read together with `baseURL`) |
+| `transcriptionModel` | No       | Speech-to-text model sent to `audio/transcriptions` (defaults to `gpt-transcribe`) |
+| `translationModel`   | No       | Text model sent to `responses` for automatic translation (defaults to `gpt-6-luna`) |
 
 A confirmation dialog is shown before any changes are applied. Accepting updates only the fields present in the link. Providing `baseURL` switches the provider to **Custom**.
+
+Both models are shown in the popover under **API Configuration**. A model set through a deeplink stays pinned across app updates; use **Reset** next to it to go back to the app default.
 
 **Examples:**
 
@@ -74,15 +77,20 @@ open "devwispr://configure?baseURL=https://proxy.example.com/v1"
 # Base URL + API key URL
 open "devwispr://configure?baseURL=https://proxy.example.com/v1&apiKeyURL=https://proxy.example.com/keys"
 
-# Translation model only (example: switch to gpt-5.4-mini)
-open "devwispr://configure?translationModel=gpt-5.4-mini"
+# Transcription model only
+open "devwispr://configure?transcriptionModel=gpt-transcribe"
 
 # Translation model only
-open "devwispr://configure?translationModel=gpt-4.1-mini"
+open "devwispr://configure?translationModel=gpt-6-luna"
 
-# Base URL + API key URL + translation model
-open "devwispr://configure?baseURL=https://proxy.example.com/v1&apiKeyURL=https://proxy.example.com/keys&translationModel=gpt-4.1-mini"
+# Both models
+open "devwispr://configure?transcriptionModel=gpt-transcribe&translationModel=gpt-6-luna"
+
+# Base URL + API key URL + both models
+open "devwispr://configure?baseURL=https://proxy.example.com/v1&apiKeyURL=https://proxy.example.com/keys&transcriptionModel=gpt-transcribe&translationModel=gpt-6-luna"
 ```
+
+The proxy must expose `audio/transcriptions` and `responses` under the same base URL, and accept the model names you configure.
 
 To switch back to the default OpenAI endpoint, select **OpenAI** in the provider picker inside the popover.
 

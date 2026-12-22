@@ -31,6 +31,7 @@ final class AppState: ObservableObject {
     @Published var apiKeyInput: String = ""
     @Published var apiKeySource: APIKeySource = .none
     var apiKeySaved: Bool { apiKeySource != .none }
+    @Published private(set) var transcriptionModel: String
     @Published private(set) var translationModel: String
     @Published var autoTranslateToEnglish: Bool {
         didSet {
@@ -122,10 +123,14 @@ final class AppState: ObservableObject {
         self.apiProvider = container.settingsStore.apiProvider
         self.customBaseURL = container.settingsStore.customBaseURL ?? ""
         self.customApiKeyURL = container.settingsStore.customApiKeyURL ?? ""
-        self.translationModel = {
-            let model = container.settingsStore.translationModel?.trimmingCharacters(in: .whitespacesAndNewlines)
-            return (model?.isEmpty == false) ? model! : AppConfig.defaultTranslationModel
-        }()
+        self.transcriptionModel = AppConfig.resolvedModel(
+            container.settingsStore.transcriptionModel,
+            fallback: AppConfig.defaultTranscriptionModel
+        )
+        self.translationModel = AppConfig.resolvedModel(
+            container.settingsStore.translationModel,
+            fallback: AppConfig.defaultTranslationModel
+        )
         self.autoTranslateToEnglish = container.settingsStore.autoTranslateToEnglish
         self.useClipboardOnly = container.settingsStore.useClipboardOnly
         self.currentToggleShortcut = container.settingsStore.toggleShortcutBinding
@@ -412,11 +417,36 @@ final class AppState: ObservableObject {
         }
     }
 
+    func updateTranscriptionModel(_ model: String) {
+        let resolved = AppConfig.resolvedModel(model, fallback: AppConfig.defaultTranscriptionModel)
+        transcriptionModel = resolved
+        settingsStore.transcriptionModel = resolved
+    }
+
     func updateTranslationModel(_ model: String) {
-        let trimmed = model.trimmingCharacters(in: .whitespacesAndNewlines)
-        let resolved = trimmed.isEmpty ? AppConfig.defaultTranslationModel : trimmed
+        let resolved = AppConfig.resolvedModel(model, fallback: AppConfig.defaultTranslationModel)
         translationModel = resolved
         settingsStore.translationModel = resolved
+    }
+
+    /// Drops the stored override so the app default (and future default
+    /// changes) apply again.
+    func resetTranscriptionModel() {
+        transcriptionModel = AppConfig.defaultTranscriptionModel
+        settingsStore.transcriptionModel = nil
+    }
+
+    func resetTranslationModel() {
+        translationModel = AppConfig.defaultTranslationModel
+        settingsStore.translationModel = nil
+    }
+
+    var isTranscriptionModelCustom: Bool {
+        transcriptionModel != AppConfig.defaultTranscriptionModel
+    }
+
+    var isTranslationModelCustom: Bool {
+        translationModel != AppConfig.defaultTranslationModel
     }
 
     var hasApiKeyURL: Bool {

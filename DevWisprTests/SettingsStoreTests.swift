@@ -42,6 +42,31 @@ struct SettingsStoreTests {
         #expect(store.translationModel == "gpt-4.1-mini")
     }
 
+    @Test("Transcription model is unset by default")
+    func defaultTranscriptionModelIsUnset() {
+        let (store, _) = makeSUT()
+        #expect(store.transcriptionModel == nil)
+    }
+
+    @Test("Round-trip transcriptionModel trims whitespace")
+    func roundTripTranscriptionModel() {
+        let (store, _) = makeSUT()
+        store.transcriptionModel = "  whisper-1  "
+        #expect(store.transcriptionModel == "whisper-1")
+    }
+
+    @Test("Blank or nil transcriptionModel removes the override")
+    func blankTranscriptionModelRemovesOverride() {
+        let (store, _) = makeSUT()
+        store.transcriptionModel = "whisper-1"
+        store.transcriptionModel = "   "
+        #expect(store.transcriptionModel == nil)
+
+        store.transcriptionModel = "whisper-1"
+        store.transcriptionModel = nil
+        #expect(store.transcriptionModel == nil)
+    }
+
     @Test("Migration: non-English outputLanguage migrates to autoTranslateToEnglish true")
     func migrationFromNonEnglishOutputLanguage() {
         let (store, defaults) = makeSUT()

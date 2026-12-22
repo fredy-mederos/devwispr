@@ -25,6 +25,7 @@ struct PopoverContentView: View {
                 shortcutsCard
                 sectionLabel("API Configuration")
                 proxyURLCard
+                transcriptionModelCard
                 translationModelCard
                 apiKeyCard
                 Spacer(minLength: 4)
@@ -476,27 +477,68 @@ struct PopoverContentView: View {
         .accessibilityIdentifier("popover_proxyURL_card")
     }
 
+    private var transcriptionModelCard: some View {
+        modelCard(
+            title: "Transcription Model",
+            systemImage: "waveform",
+            model: appState.transcriptionModel,
+            isCustom: appState.isTranscriptionModelCustom,
+            identifier: "transcriptionModel",
+            onReset: { appState.resetTranscriptionModel() }
+        )
+    }
+
     private var translationModelCard: some View {
+        modelCard(
+            title: "Translation Model",
+            systemImage: "sparkles",
+            model: appState.translationModel,
+            isCustom: appState.isTranslationModelCustom,
+            identifier: "translationModel",
+            onReset: { appState.resetTranslationModel() }
+        )
+    }
+
+    /// Read-only model row. Models are changed through `devwispr://configure`;
+    /// "Reset" appears only while the model differs from the app default.
+    private func modelCard(
+        title: LocalizedStringKey,
+        systemImage: String,
+        model: String,
+        isCustom: Bool,
+        identifier: String,
+        onReset: @escaping () -> Void
+    ) -> some View {
         HStack(spacing: 8) {
-            Image(systemName: "sparkles")
+            Image(systemName: systemImage)
                 .font(.system(size: 14))
                 .foregroundStyle(WisprTheme.apiAccent)
                 .frame(width: 22)
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Translation Model")
+                Text(title)
                     .font(.system(size: 13))
                     .foregroundStyle(WisprTheme.textPrimary)
-                Text(appState.translationModel)
+                Text(model)
                     .font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(WisprTheme.textTertiary)
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .accessibilityIdentifier("popover_\(identifier)_value")
             }
 
             Spacer()
+
+            if isCustom {
+                Button("Reset", action: onReset)
+                    .font(.system(size: 11))
+                    .buttonStyle(.plain)
+                    .foregroundStyle(WisprTheme.textTertiary)
+                    .accessibilityIdentifier("popover_\(identifier)_reset_button")
+            }
         }
         .wisprCard()
+        .accessibilityIdentifier("popover_\(identifier)_card")
     }
 
     // MARK: - API Key Card
