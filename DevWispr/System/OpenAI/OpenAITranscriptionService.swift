@@ -127,8 +127,13 @@ final class OpenAITranscriptionService: TranscriptionService {
         let chunks = try await uploads.asyncMap { upload in
             try await transcribeSingleFile(upload: upload, model: model)
         }
-        let finalText = chunks.joined(separator: AppConfig.transcriptionChunkJoinSeparator)
-        let detected = languageDetector.detectLanguage(for: finalText) ?? .english
+        let finalText = chunks.map(\.text).joined(separator: AppConfig.transcriptionChunkJoinSeparator)
+        let reported = chunks.flatMap(\.languages).compactMap { Language.from(tag: $0.code) }
+        // In mixed speech, any non-English language means there is something to translate.
+        let detected = reported.first { $0 != .english }
+            ?? reported.first
+            ?? languageDetector.detectLanguage(for: finalText)
+            ?? .english
         return TranscriptionResult(text: finalText, inputLanguage: detected)
     }
 
@@ -216,7 +221,7 @@ final class OpenAITranscriptionService: TranscriptionService {
         }
     }
 
-    private func transcribeSingleFile(upload: PreparedUpload, model: String) async throws -> String {
+    private func transcribeSingleFile(upload: PreparedUpload, model: String) async throws -> WhisperTranscriptionResponse {
         let fileData = try Data(contentsOf: upload.fileURL)
         let filename = upload.fileURL.lastPathComponent
         debugLog("Transcribing chunk \(filename) with \(model): \(fileData.count) bytes (\(fileData.count / 1024) KB)")
@@ -234,8 +239,7 @@ final class OpenAITranscriptionService: TranscriptionService {
         )
 
         let data = try await client.perform(request)
-        let decoded = try JSONDecoder().decode(WhisperTranscriptionResponse.self, from: data)
-        return decoded.text
+        return try JSONDecoder().decode(WhisperTranscriptionResponse.self, from: data)
     }
 
     private func transcodeToM4A(sourceURL: URL, timeRange: CMTimeRange?) async throws -> URL {

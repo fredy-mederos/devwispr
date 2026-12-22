@@ -34,10 +34,50 @@ struct LanguageDetectorTests {
         #expect(lang == .french)
     }
 
-    @Test("Chinese text returns nil (not in supported languages)")
-    func chineseReturnsNil() {
+    @Test("Detects Chinese text")
+    func detectsChinese() {
         let lang = detector.detectLanguage(for: "这是一个很长的中文句子，语言检测器应该能够轻松识别它。")
-        #expect(lang == nil)
+        #expect(lang == .chinese)
+    }
+
+    @Test("Detects Turkish text, short or long", arguments: ["Teşekkürler.", "Merhaba, bugün toplantı saat kaçta başlıyor?"])
+    func detectsTurkish(text: String) {
+        #expect(detector.detectLanguage(for: text) == .turkish)
+    }
+
+    @Test("Detects Sinhala, Tamil, Ukrainian and Polish", arguments: [
+        ("ආයුබෝවන්, අද වාර්තාව පරීක්ෂා කළ හැකිද?", "si"),
+        ("வணக்கம், இன்று அறிக்கையை சரிபார்க்க முடியுமா?", "ta"),
+        ("Привіт, перевір звіт сьогодні, будь ласка.", "uk"),
+        ("Cześć, sprawdź dzisiaj raport, proszę.", "pl"),
+    ])
+    func detectsRequestedLanguages(text: String, code: String) {
+        #expect(detector.detectLanguage(for: text)?.code == code)
+    }
+
+    @Test("Short English is not mistaken for another language", arguments: ["Nice one.", "Super, thanks Fredy.", "Sounds good, thanks."])
+    func shortEnglishStaysEnglish(text: String) {
+        #expect(detector.detectLanguage(for: text) == .english)
+    }
+
+    @Test("Short Spanish is still Spanish", arguments: ["Gracias.", "Ok, perfecto.", "Haz merge del branch y luego deploy a QA."])
+    func shortSpanishStaysSpanish(text: String) {
+        #expect(detector.detectLanguage(for: text) == .spanish)
+    }
+
+    @Test("Resolves language tags", arguments: [("tr", "tr"), ("pt-BR", "pt"), ("zh-Hans", "zh"), ("nb", "no"), ("EN", "en"), ("ka", "ka")])
+    func resolvesTags(tag: String, code: String) {
+        #expect(Language.from(tag: tag)?.code == code)
+    }
+
+    @Test("Rejects unusable language tags", arguments: ["", "und", "x", "english"])
+    func rejectsUnusableTags(tag: String) {
+        #expect(Language.from(tag: tag) == nil)
+    }
+
+    @Test("Language codes are unique")
+    func codesAreUnique() {
+        #expect(Set(Language.common.map(\.code)).count == Language.common.count)
     }
 
     @Test("Empty string returns nil")

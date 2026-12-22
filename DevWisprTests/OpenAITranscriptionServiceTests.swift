@@ -109,6 +109,39 @@ struct OpenAITranscriptionServiceTests {
         #expect(data(secondBody, containsASCII: "name=\"model\"\r\n\r\n\(AppConfig.defaultTranscriptionModel)\r\n"))
     }
 
+    @Test("uses the language reported by the model, else the local detector", arguments: [
+        ("{\"text\":\"hi\",\"languages\":[{\"code\":\"tr\"}]}", "tr"),
+        ("{\"text\":\"hi\",\"languages\":[{\"code\":\"en\"}]}", "en"),
+        ("{\"text\":\"hi\",\"languages\":[{\"code\":\"en\"},{\"code\":\"es\"}]}", "es"),
+        ("{\"text\":\"hi\",\"languages\":[]}", "de"),
+        ("{\"text\":\"hi\",\"languages\":\"tr\"}", "de"),
+        ("{\"text\":\"hi\"}", "de"),
+    ])
+    func usesReportedLanguage(json: String, expectedCode: String) async throws {
+        let testID = UUID().uuidString
+        URLProtocolStub.registerHandler(testID: testID) { _ in
+            let response = HTTPURLResponse(url: URL(string: "https://example.test/v1/audio/transcriptions")!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, Data(json.utf8))
+        }
+
+        let sourceURL = try makeTempSourceFile()
+        defer { try? FileManager.default.removeItem(at: sourceURL) }
+
+        let service = OpenAITranscriptionService(
+            client: makeClient(testID: testID),
+            languageDetector: StubLanguageDetector(language: .german),
+            audioTranscoder: StubAudioTranscoder(
+                duration: 30,
+                transcode: { _ in try makeTempM4AFile(sizeBytes: 1_024) }
+            )
+        )
+
+        let result = try await service.transcribe(audioFileURL: sourceURL)
+
+        #expect(result.text == "hi")
+        #expect(result.inputLanguage.code == expectedCode)
+    }
+
     @Test("oversized upload is split and merged in order")
     func oversizedUploadSplitsAndMerges() async throws {
         let testID = UUID().uuidString

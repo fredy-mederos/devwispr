@@ -8,7 +8,25 @@ import Foundation
 // MARK: - Whisper Transcription
 
 struct WhisperTranscriptionResponse: Decodable {
+    struct DetectedLanguage: Decodable {
+        let code: String
+    }
+
     let text: String
+    /// Only newer models such as `gpt-transcribe` report this.
+    let languages: [DetectedLanguage]
+
+    enum CodingKeys: String, CodingKey {
+        case text
+        case languages
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        text = try container.decode(String.self, forKey: .text)
+        // Optional extra: an unexpected shape must not lose the transcript.
+        languages = (try? container.decodeIfPresent([DetectedLanguage].self, forKey: .languages)) ?? []
+    }
 }
 
 // MARK: - Responses API (Translation)

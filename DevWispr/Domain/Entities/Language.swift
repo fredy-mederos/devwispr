@@ -37,6 +37,40 @@ extension Language {
     static let swedish     = Language(code: "sv", displayName: "Svenska")
     static let finnish     = Language(code: "fi", displayName: "Suomi")
     static let ukrainian   = Language(code: "uk", displayName: "Українська")
+    static let afrikaans   = Language(code: "af", displayName: "Afrikaans")
+    static let arabic      = Language(code: "ar", displayName: "العربية")
+    static let armenian    = Language(code: "hy", displayName: "Հայերեն")
+    static let azerbaijani = Language(code: "az", displayName: "Azərbaycanca")
+    static let belarusian  = Language(code: "be", displayName: "Беларуская")
+    static let bosnian     = Language(code: "bs", displayName: "Bosanski")
+    static let catalan     = Language(code: "ca", displayName: "Català")
+    static let chinese     = Language(code: "zh", displayName: "中文")
+    static let galician    = Language(code: "gl", displayName: "Galego")
+    static let hebrew      = Language(code: "he", displayName: "עברית")
+    static let hindi       = Language(code: "hi", displayName: "हिन्दी")
+    static let icelandic   = Language(code: "is", displayName: "Íslenska")
+    static let indonesian  = Language(code: "id", displayName: "Bahasa Indonesia")
+    static let japanese    = Language(code: "ja", displayName: "日本語")
+    static let kannada     = Language(code: "kn", displayName: "ಕನ್ನಡ")
+    static let kazakh      = Language(code: "kk", displayName: "Қазақша")
+    static let korean      = Language(code: "ko", displayName: "한국어")
+    static let macedonian  = Language(code: "mk", displayName: "Македонски")
+    static let malay       = Language(code: "ms", displayName: "Bahasa Melayu")
+    static let maori       = Language(code: "mi", displayName: "Māori")
+    static let marathi     = Language(code: "mr", displayName: "मराठी")
+    static let nepali      = Language(code: "ne", displayName: "नेपाली")
+    static let norwegian   = Language(code: "no", displayName: "Norsk")
+    static let persian     = Language(code: "fa", displayName: "فارسی")
+    static let sinhala     = Language(code: "si", displayName: "සිංහල")
+    static let slovenian   = Language(code: "sl", displayName: "Slovenščina")
+    static let swahili     = Language(code: "sw", displayName: "Kiswahili")
+    static let tagalog     = Language(code: "tl", displayName: "Tagalog")
+    static let tamil       = Language(code: "ta", displayName: "தமிழ்")
+    static let thai        = Language(code: "th", displayName: "ไทย")
+    static let turkish     = Language(code: "tr", displayName: "Türkçe")
+    static let urdu        = Language(code: "ur", displayName: "اردو")
+    static let vietnamese  = Language(code: "vi", displayName: "Tiếng Việt")
+    static let welsh       = Language(code: "cy", displayName: "Cymraeg")
 
     static let common: [Language] = [
         .english,
@@ -63,5 +97,56 @@ extension Language {
         .swedish,
         .finnish,
         .ukrainian,
+        .afrikaans,
+        .arabic,
+        .armenian,
+        .azerbaijani,
+        .belarusian,
+        .bosnian,
+        .catalan,
+        .chinese,
+        .galician,
+        .hebrew,
+        .hindi,
+        .icelandic,
+        .indonesian,
+        .japanese,
+        .kannada,
+        .kazakh,
+        .korean,
+        .macedonian,
+        .malay,
+        .maori,
+        .marathi,
+        .nepali,
+        .norwegian,
+        .persian,
+        .sinhala,
+        .slovenian,
+        .swahili,
+        .tagalog,
+        .tamil,
+        .thai,
+        .turkish,
+        .urdu,
+        .vietnamese,
+        .welsh,
     ]
+
+    /// Resolves a language tag such as "tr", "pt-BR" or "zh-Hans". A language
+    /// missing from `common` still gets a value, so it is never mistaken for
+    /// English and left untranslated.
+    static func from(tag: String) -> Language? {
+        let primary = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .split(whereSeparator: { $0 == "-" || $0 == "_" })
+            .first.map(String.init) ?? ""
+        let code = aliases[primary] ?? primary
+        guard (2...3).contains(code.count), !["und", "mul", "zxx"].contains(code) else { return nil }
+        if let known = common.first(where: { $0.code == code }) { return known }
+        let name = Locale(identifier: code).localizedString(forLanguageCode: code) ?? code
+        return Language(code: code, displayName: name)
+    }
+
+    private static let aliases = ["nb": "no", "nn": "no", "fil": "tl", "iw": "he", "yue": "zh", "cmn": "zh"]
 }
